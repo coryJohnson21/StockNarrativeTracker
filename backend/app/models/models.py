@@ -334,6 +334,18 @@ class XFeed(Base):
     __table_args__ = (UniqueConstraint("kind", "value", name="uq_x_feeds_kind_value"),)
 
 
+class IngestionSetting(Base):
+    """Per-platform switch for the scheduled pollers ("reddit", "x"). Pausing stops
+    new posts from being fetched and sent through extraction -- which is where the
+    OpenAI spend is -- without unsubscribing, so feeds and their poll cursors are
+    intact on resume. A missing row means not paused."""
+    __tablename__ = "ingestion_settings"
+
+    platform = Column(String(20), primary_key=True)
+    paused = Column(Boolean, nullable=False, default=False, server_default="false")
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class XDailyDigest(Base):
     """One day's AI-written recap of everything the tracked X feeds said. Cached per
     day so the page is a read rather than a multi-thousand-token generation on every

@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.database import AsyncSessionLocal
 from app.models.models import Source, RedditFeed
+from app.services.ingestion_pause import is_paused
 from app.services.reddit import fetch_hot_posts
 from app.tasks.processing import process_text_source
 
@@ -62,6 +63,9 @@ async def poll_subreddit(feed_id) -> list[str]:
 
 async def poll_all_subreddits() -> dict:
     async with AsyncSessionLocal() as db:
+        if await is_paused(db, "reddit"):
+            logger.info("Reddit poll skipped: ingestion paused")
+            return {"new_posts": 0, "failed_feeds": [], "skipped": "paused"}
         result = await db.execute(select(RedditFeed.id))
         feed_ids = [row[0] for row in result.all()]
 

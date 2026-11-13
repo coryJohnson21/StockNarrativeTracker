@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.database import AsyncSessionLocal
 from app.models.models import Source, XFeed
+from app.services.ingestion_pause import is_paused
 from app.services.market_calendar import is_trading_day
 from app.services.x import XNotConfigured, search_posts
 from app.services.x_digest import generate_digest
@@ -126,6 +127,9 @@ async def poll_all_x_feeds() -> dict:
         return {"new_posts": 0, "failed_feeds": [], "skipped": "not_configured"}
 
     async with AsyncSessionLocal() as db:
+        if await is_paused(db, "x"):
+            logger.info("X poll skipped: ingestion paused")
+            return {"new_posts": 0, "failed_feeds": [], "skipped": "paused"}
         feed_ids = [row[0] for row in (await db.execute(select(XFeed.id))).all()]
 
     total_new = 0

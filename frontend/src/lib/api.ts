@@ -306,6 +306,18 @@ export async function pollRedditFeedNow(id: string): Promise<{ status: string; d
   return apiFetch(`/api/reddit/${id}/poll`, { method: "POST" });
 }
 
+export type IngestionPlatform = "reddit" | "x";
+
+export async function setIngestionPaused(
+  platform: IngestionPlatform,
+  paused: boolean,
+): Promise<{ platform: IngestionPlatform; paused: boolean }> {
+  return apiFetch(`/api/${platform}/ingestion`, {
+    method: "PUT",
+    body: JSON.stringify({ paused }),
+  });
+}
+
 // --- X Feeds ---
 
 export async function getXFeeds(): Promise<{ feeds: XFeed[]; configured: boolean }> {

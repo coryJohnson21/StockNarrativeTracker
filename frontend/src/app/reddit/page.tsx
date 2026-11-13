@@ -18,6 +18,7 @@ import { getRedditOverview, addRedditFeed, removeRedditFeed, pollRedditFeedNow }
 import { timeAgo } from "@/lib/utils";
 import type { RedditOverview } from "@/types";
 import { RedditTopTickers } from "@/components/RedditTopTickers";
+import { IngestionPauseToggle, IngestionPausedBanner } from "@/components/IngestionPauseToggle";
 
 export default function RedditPage() {
   const [data, setData] = useState<RedditOverview | null>(null);
@@ -85,7 +86,8 @@ export default function RedditPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex items-start justify-between gap-4">
+        <div>
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
           <MessageSquare className="h-7 w-7 text-orange-400" />
           Reddit
@@ -94,6 +96,14 @@ export default function RedditPage() {
           Subscribed subreddits and what the crowd has been talking about
           {data ? ` · ${data.total_posts} post${data.total_posts === 1 ? "" : "s"} ingested` : ""}
         </p>
+        </div>
+        {data && (
+          <IngestionPauseToggle
+            platform="reddit"
+            paused={data.paused}
+            onChange={(paused) => setData((d) => (d ? { ...d, paused } : d))}
+          />
+        )}
       </div>
 
       {loading && !data ? (
@@ -107,6 +117,7 @@ export default function RedditPage() {
         </div>
       ) : data ? (
         <>
+          {data.paused && <IngestionPausedBanner />}
           {/* Top 3 tickers across all subreddits, trailing week */}
           <RedditTopTickers
             tickers={data.top_tickers_7d}

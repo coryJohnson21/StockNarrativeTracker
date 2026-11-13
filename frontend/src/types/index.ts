@@ -555,6 +555,8 @@ export interface RedditOverview {
   total_posts: number;
   top_tickers_7d: RedditTopTicker[];
   trailing_days: number;
+  /** Scheduled polling is paused; feeds stay subscribed. */
+  paused: boolean;
 }
 
 export type XFeedKind = "account" | "search";
@@ -605,6 +607,8 @@ export interface XOverview {
   trailing_days: number;
   /** False when no bearer token is set — the page shows setup steps instead. */
   configured: boolean;
+  /** Scheduled polling is paused; feeds stay subscribed. */
+  paused: boolean;
 }
 
 export interface XStatus {

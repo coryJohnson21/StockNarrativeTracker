@@ -20,7 +20,10 @@ from app.schemas.schemas import (
     XDigestResponse,
     XDigestDay,
     XDigestListResponse,
+    IngestionPauseRequest,
+    IngestionPauseResponse,
 )
+from app.services.ingestion_pause import is_paused, set_paused
 from app.services import x as x_service
 from app.services.reliability import DEFAULT_HORIZON, channel_track_record
 from app.services.market_calendar import is_trading_day, recent_trading_days
@@ -139,8 +142,17 @@ async def get_overview(db: AsyncSession = Depends(get_db)):
         total_posts=sum(f.post_count for f in feeds),
         top_tickers_7d=await _top_tickers(db, since=since, limit=TOP_TICKERS_LIMIT),
         trailing_days=TRAILING_DAYS,
+        paused=await is_paused(db, "x"),
         configured=settings.has_x,
     )
+
+
+@router.put("/ingestion", response_model=IngestionPauseResponse)
+async def set_ingestion_paused(request: IngestionPauseRequest, db: AsyncSession = Depends(get_db)):
+    """Pause or resume scheduled polling for every X feed. Feeds stay
+    subscribed; a manual "poll now" on a single feed still works while paused."""
+    paused = await set_paused(db, "x", request.paused)
+    return IngestionPauseResponse(platform="x", paused=paused)
 
 
 @router.post("", response_model=XFeedResponse, status_code=201)

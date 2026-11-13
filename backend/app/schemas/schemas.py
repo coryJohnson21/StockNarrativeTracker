@@ -318,6 +318,16 @@ class RedditOverviewResponse(BaseModel):
     total_posts: int
     top_tickers_7d: List[RedditTopTicker]
     trailing_days: int
+    paused: bool = False
+
+
+class IngestionPauseRequest(BaseModel):
+    paused: bool
+
+
+class IngestionPauseResponse(BaseModel):
+    platform: str
+    paused: bool
 
 
 # --- X (Twitter) ---
@@ -388,6 +398,7 @@ class XOverviewResponse(BaseModel):
     top_tickers_7d: List[XTopTicker]
     trailing_days: int
     configured: bool
+    paused: bool = False
 
 
 class XDigestTicker(BaseModel):

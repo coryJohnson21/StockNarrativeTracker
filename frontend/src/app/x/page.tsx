@@ -20,6 +20,7 @@ import { timeAgo } from "@/lib/utils";
 import type { XOverview, XStatus, XFeedKind } from "@/types";
 import { RedditTopTickers } from "@/components/RedditTopTickers";
 import { XDailyDigest } from "@/components/XDailyDigest";
+import { IngestionPauseToggle, IngestionPausedBanner } from "@/components/IngestionPauseToggle";
 
 /** The X logo isn't in lucide, so it's inlined. */
 function XLogo({ className }: { className?: string }) {
@@ -119,7 +120,8 @@ export default function XPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex items-start justify-between gap-4">
+        <div>
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
           <XLogo className="h-6 w-6" />
           X Feeds
@@ -128,6 +130,14 @@ export default function XPage() {
           Tracked accounts and searches, and what X has been talking about
           {data ? ` · ${data.total_posts} source${data.total_posts === 1 ? "" : "s"} ingested` : ""}
         </p>
+        </div>
+        {data && (
+          <IngestionPauseToggle
+            platform="x"
+            paused={data.paused}
+            onChange={(paused) => setData((d) => (d ? { ...d, paused } : d))}
+          />
+        )}
       </div>
 
       {loading && !data ? (
@@ -141,6 +151,8 @@ export default function XPage() {
         </div>
       ) : data ? (
         <>
+          {data.paused && <IngestionPausedBanner />}
+
           {/* Setup. X serves nothing without a token, so there is no degraded
               mode to fall back to the way Reddit has its public Atom feed. */}
           {!data.configured && (
