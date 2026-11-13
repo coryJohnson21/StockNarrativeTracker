@@ -310,6 +310,50 @@ class RedditFeed(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class XFeed(Base):
+    """An X (Twitter) query polled periodically for new posts — each post becomes a
+    Source that runs through the text extraction pipeline (no audio, so no
+    transcription step), exactly like a Reddit post.
+
+    `kind` selects what `value` means: "account" tracks one handle's posts,
+    "search" runs a raw X search query (e.g. '$NVDA OR $AMD -is:retweet'). Both end
+    up as one search call, but keeping them apart lets the UI validate a handle and
+    lets the channel label read @handle instead of a query string."""
+    __tablename__ = "x_feeds"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind = Column(String(10), nullable=False, default="account")
+    value = Column(String(200), nullable=False)
+    label = Column(String(200), nullable=False)
+    # Highest post id seen, so each poll asks X only for what is newer instead of
+    # re-reading the same posts and burning the monthly read cap.
+    last_post_id = Column(String(40), nullable=True)
+    last_polled_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("kind", "value", name="uq_x_feeds_kind_value"),)
+
+
+class XDailyDigest(Base):
+    """One day's AI-written recap of everything the tracked X feeds said. Cached per
+    day so the page is a read rather than a multi-thousand-token generation on every
+    view, and so a day's recap stays stable once written.
+
+    Trading days only (weekdays excluding US market holidays) -- a Saturday of
+    chatter is not a market day and does not earn a recap."""
+    __tablename__ = "x_daily_digests"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    digest_date = Column(Date, unique=True, nullable=False, index=True)
+    summary = Column(Text, nullable=False)
+    # What the recap was built from, so the UI can show its basis and a later run
+    # can tell whether more posts have landed since.
+    post_count = Column(Integer, nullable=False, default=0)
+    mention_count = Column(Integer, nullable=False, default=0)
+    top_tickers = Column(JSONB, default=list)
+    generated_at = Column(DateTime, default=datetime.utcnow)
+
+
 class WatchlistItem(Base):
     """A ticker the user wants pinned and tracked across media baskets
     (YouTube, news, Reddit/forums) and filings, independent of global momentum rankings."""

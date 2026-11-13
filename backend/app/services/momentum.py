@@ -47,6 +47,28 @@ MEDIA_CHANNEL_SOURCE_TYPES: dict[str, tuple[str, ...]] = {
 # unweighted so users see real totals, not a discounted number.
 SELF_MENTION_WEIGHT = 0.3
 
+# Reddit is the noisiest channel we ingest: anonymous, high-volume, and prone to
+# coordinated enthusiasm, so a bullish thread is weaker evidence about a stock than
+# a bullish segment on CNBC or a line in an earnings call. Its mentions therefore
+# count for less toward the blended momentum score (frequency/growth/sentiment).
+# This is a flat prior on the channel, independent of the per-source track record in
+# Source.reliability_weight, which the two multiply with. Raw mention counts and the
+# per-channel Reddit sentiment shown in the watchlist breakdown stay unweighted --
+# a Reddit row should report what Reddit actually said.
+REDDIT_SENTIMENT_WEIGHT = 0.4
+
+# Flat per-channel prior on how much a mention counts toward blended scoring.
+# Channels not listed here are full weight.
+SOURCE_TYPE_WEIGHTS: dict[str, float] = {t: REDDIT_SENTIMENT_WEIGHT for t in REDDIT_SOURCE_TYPES}
+
+
+def source_type_weight(source_type: Optional[str]) -> float:
+    """Flat scoring weight for a source channel (1.0 when unknown/untyped)."""
+    if not source_type:
+        return 1.0
+    return SOURCE_TYPE_WEIGHTS.get(source_type.lower(), 1.0)
+
+
 LABEL_ORDER = ("positive", "building", "mixed", "fading", "negative")
 
 # Growth compares the last 7 days against the *preceding* 23 days (days 8-30), so the
@@ -135,11 +157,24 @@ def _compute_score(
     return round(min(max(score, 0), 100), 1)
 
 
+def _source_type_weight_expr():
+    """SQL form of source_type_weight(): the flat per-channel prior, matched
+    case-insensitively against Source.type."""
+    return case(
+        *[
+            (func.lower(func.coalesce(Source.type, "")) == t, w)
+            for t, w in SOURCE_TYPE_WEIGHTS.items()
+        ],
+        else_=1.0,
+    )
+
+
 def _mention_weight_expr(mention_model):
-    """Per-mention weight: self-mentions discounted, then scaled by the source's
-    channel track record (Source.reliability_weight, 1.0 when unknown). Every query
-    using this must join Source."""
-    reliability = func.coalesce(Source.reliability_weight, 1.0)
+    """Per-mention weight: self-mentions discounted, then scaled by the channel's flat
+    prior (Reddit counts for less) and by the source's own track record
+    (Source.reliability_weight, 1.0 when unknown). Every query using this must join
+    Source."""
+    reliability = func.coalesce(Source.reliability_weight, 1.0) * _source_type_weight_expr()
     if hasattr(mention_model, "is_self_mention"):
         return case((mention_model.is_self_mention.is_(True), SELF_MENTION_WEIGHT), else_=1.0) * reliability
     # Themes have no "self-mention" concept (no single company files a theme).
@@ -455,34 +490,126 @@ async def get_stock_self_vs_external_breakdown(db: AsyncSession, stock_id) -> di
     return breakdown
 
 
-def empty_basket_breakdown() -> dict:
+# Watchlist ranges, in trailing days. "all" keeps the lifetime totals the page
+# originally showed; the windowed ranges are what make the page answer "what
+# changed" rather than "what has ever happened".
+WATCHLIST_RANGES: dict[str, Optional[int]] = {
+    "7d": 7,
+    "30d": 30,
+    "all": None,
+}
+DEFAULT_WATCHLIST_RANGE = "7d"
+
+
+def _empty_basket() -> dict:
     return {
-        name: {"mention_count": 0, "avg_sentiment": 0.0, "unique_sources": 0}
-        for name in WATCHLIST_BASKETS
+        "mention_count": 0,
+        "avg_sentiment": 0.0,
+        "unique_sources": 0,
+        "prior_mention_count": 0,
+        "mention_delta": 0,
     }
 
 
-async def get_stock_basket_breakdown(db: AsyncSession, stock_id) -> dict:
-    """Per-basket (YouTube / news / Reddit & forums / filing) mention count, sentiment,
-    and source diversity for a single stock — used on the watchlist."""
-    breakdown = empty_basket_breakdown()
-    for basket_name, source_types in WATCHLIST_BASKETS.items():
+def empty_basket_breakdown() -> dict:
+    return {name: _empty_basket() for name in WATCHLIST_BASKETS}
+
+
+# Reverse index: Source.type -> basket name. Built once so the batched query can
+# tag every row in Python instead of running one query per (stock, basket) pair.
+_SOURCE_TYPE_TO_BASKET: dict[str, str] = {
+    source_type: basket
+    for basket, source_types in WATCHLIST_BASKETS.items()
+    for source_type in source_types
+}
+
+
+async def get_watchlist_baskets(
+    db: AsyncSession,
+    stock_ids: list,
+    range_: str = DEFAULT_WATCHLIST_RANGE,
+) -> dict:
+    """Per-basket mention count, sentiment and source diversity for MANY stocks at
+    once, restricted to a trailing window and paired with the preceding window of
+    equal length so each basket can show a delta.
+
+    Two queries total regardless of watchlist size -- one for the current window,
+    one for the prior -- replacing the 4-queries-per-ticker fan-out this used to do.
+
+    A watchlist's job is to show what changed, so the default range is trailing 7
+    days; range="all" restores lifetime totals, which have no meaningful prior
+    period and therefore report a zero delta.
+    """
+    if not stock_ids:
+        return {}
+
+    days = WATCHLIST_RANGES.get(range_, WATCHLIST_RANGES[DEFAULT_WATCHLIST_RANGE])
+    basket_types = tuple(_SOURCE_TYPE_TO_BASKET)
+
+    def _aggregate(start: Optional[datetime], end: Optional[datetime]):
         q = (
             select(
+                StockMention.stock_id,
+                Source.type,
                 func.count(StockMention.id).label("total"),
                 func.avg(StockMention.sentiment_score).label("avg_sentiment"),
                 func.count(distinct(StockMention.source_id)).label("unique_sources"),
             )
             .join(Source, StockMention.source_id == Source.id)
-            .where(StockMention.stock_id == stock_id, Source.type.in_(source_types))
+            .where(
+                StockMention.stock_id.in_(stock_ids),
+                Source.type.in_(basket_types),
+            )
+            .group_by(StockMention.stock_id, Source.type)
         )
-        row = (await db.execute(q)).one()
-        breakdown[basket_name] = {
-            "mention_count": row.total or 0,
-            "avg_sentiment": round(row.avg_sentiment or 0.0, 1),
-            "unique_sources": row.unique_sources or 0,
-        }
-    return breakdown
+        if start is not None:
+            q = q.where(StockMention.mentioned_at >= start)
+        if end is not None:
+            q = q.where(StockMention.mentioned_at < end)
+        return q
+
+    out = {sid: empty_basket_breakdown() for sid in stock_ids}
+
+    now = datetime.utcnow()
+    current_start = now - timedelta(days=days) if days else None
+
+    # Current window. Several source types can map to one basket (news ->
+    # news/cnbc/bloomberg), so rows are folded together per basket: counts and
+    # unique sources add, sentiment is re-weighted by count rather than averaged
+    # of averages, which would let a 1-mention source outvote a 50-mention one.
+    weighted: dict = {}
+    for sid, source_type, total, avg_sentiment, unique_sources in (
+        await db.execute(_aggregate(current_start, None))
+    ).all():
+        basket = _SOURCE_TYPE_TO_BASKET.get(source_type)
+        if basket is None or sid not in out:
+            continue
+        entry = out[sid][basket]
+        entry["mention_count"] += total or 0
+        entry["unique_sources"] += unique_sources or 0
+        acc = weighted.setdefault((sid, basket), [0.0, 0])
+        acc[0] += (avg_sentiment or 0.0) * (total or 0)
+        acc[1] += total or 0
+
+    for (sid, basket), (sentiment_sum, count) in weighted.items():
+        out[sid][basket]["avg_sentiment"] = round(sentiment_sum / count, 1) if count else 0.0
+
+    # Prior window of equal length, purely for the delta. Skipped for range="all".
+    if days:
+        prior_start = now - timedelta(days=days * 2)
+        for sid, source_type, total, _avg, _uniq in (
+            await db.execute(_aggregate(prior_start, current_start))
+        ).all():
+            basket = _SOURCE_TYPE_TO_BASKET.get(source_type)
+            if basket is None or sid not in out:
+                continue
+            out[sid][basket]["prior_mention_count"] += total or 0
+
+        for sid in out:
+            for basket in out[sid].values():
+                basket["mention_delta"] = basket["mention_count"] - basket["prior_mention_count"]
+
+    return out
 
 
 # Bucket granularity and lookback window per chart range — daily buckets get noisy

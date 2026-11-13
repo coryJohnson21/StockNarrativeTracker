@@ -9,9 +9,10 @@ from app.services.research import (
 D0 = date(2026, 6, 1)
 
 
-def _m(days_ago: int, sentiment: float = 0.0, is_self: bool = False, source: str = None):
+def _m(days_ago: int, sentiment: float = 0.0, is_self: bool = False, source: str = None,
+       source_type: str = None):
     ts = datetime.combine(D0 - timedelta(days=days_ago), datetime.min.time()) + timedelta(hours=12)
-    return (ts, sentiment, is_self, source or f"src-{days_ago}")
+    return (ts, sentiment, is_self, source or f"src-{days_ago}", source_type)
 
 
 # --- MentionSeries ----------------------------------------------------------
@@ -39,6 +40,22 @@ def test_stats_as_of_weights_self_mentions():
     assert s.w_total == pytest.approx(1.3)
     assert s.avg_sentiment == 50.0
     assert s.w_avg_sentiment == pytest.approx((80 * 0.3 + 20) / 1.3)
+
+
+def test_stats_as_of_discounts_reddit_mentions():
+    series = MentionSeries([_m(1, 80, source_type="reddit"), _m(2, 20, source_type="news")])
+    s = series.stats_as_of(D0)
+    assert s.w_total == pytest.approx(1.4)
+    # Unweighted average still reports what was actually said.
+    assert s.avg_sentiment == 50.0
+    # The bullish Reddit post pulls the blended reading far less than the news item.
+    assert s.w_avg_sentiment == pytest.approx((80 * 0.4 + 20) / 1.4)
+    assert s.w_avg_sentiment < s.avg_sentiment
+
+
+def test_stats_as_of_compounds_reddit_and_self_mention_discounts():
+    series = MentionSeries([_m(1, 50, is_self=True, source_type="reddit")])
+    assert series.stats_as_of(D0).w_total == pytest.approx(0.3 * 0.4)
 
 
 def test_stats_as_of_distinct_sources_are_cumulative():

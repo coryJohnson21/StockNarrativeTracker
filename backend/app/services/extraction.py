@@ -88,6 +88,74 @@ async def _create_with_retry(client: openai.AsyncOpenAI, max_retries: int = 8, *
                 raise
             await asyncio.sleep(wait)
 
+SOCIAL_POST_PROMPT = """You are a senior financial analyst reading a single social media post from X (Twitter).
+
+Author: {title}
+
+A post is short, often informal, and frequently uses cashtags ($NVDA), slang, emoji and
+abbreviations. Read it literally -- do not invent detail that is not there.
+
+Return a JSON object with EXACTLY this structure (no extra fields):
+{{
+  "stocks": [
+    {{
+      "ticker": "NVDA",
+      "company": "NVIDIA Corporation",
+      "sentiment": 75,
+      "context": "One sentence on what THIS post says about this stock, quoting its specific claim or number"
+    }}
+  ],
+  "themes": [
+    {{"name": "Artificial Intelligence", "sentiment": 70, "context": "One sentence on the theme point made"}}
+  ],
+  "calls": [
+    {{"ticker": "NVDA", "call": "buy", "price_target": null, "reasoning": "The thesis or catalyst stated in the post"}}
+  ],
+  "summary": "1-2 sentences capturing what this post actually says"
+}}
+
+STOCKS FIELD:
+  - Include every company or ticker named, including cashtags ($TSLA -> TSLA)
+  - A plain company name counts exactly as much as a cashtag. "Have had enough of
+    Verizon" names Verizon -> VZ. "Apple is done" names Apple -> AAPL. Do not skip a
+    company just because the post is short, casual, a reply, or gives no reasoning.
+  - Infer tickers from company names: "Alphabet" -> GOOGL, "Meta" -> META, "Micron" -> MU
+  - Return an empty stocks array ONLY when the post names no company at all (pure
+    macro, crypto, chit-chat). Never invent a ticker to fill it -- but never drop a
+    company that was actually named, either.
+  - NEVER include indexes (S&P 500, Nasdaq, Dow) or ETFs as stocks
+  - Use official US tickers; dashes not dots for share classes (BRK-B, never BRK.B)
+
+CONTEXT FIELD — this is what the user reads to understand the mention. Make it specific
+to this post: name the number, claim, level or catalyst stated. "Bullish on NVDA" is
+useless; "Says NVDA breaking out above 180 on datacenter demand" is useful.
+
+SENTIMENT SCALE:
+  +80 to +100 — Explicit strong buy, extremely bullish
+  +50 to +79  — Moderately bullish, clear upside cited
+  +20 to +49  — Mildly positive
+  -19 to +19  — Neutral, informational, or purely factual reporting
+  -20 to -49  — Mildly negative, concerns raised
+  -50 to -79  — Moderately bearish
+  -80 to -100 — Explicit sell / strongly bearish
+
+  News accounts reporting a price move ("$VZ falls -7% on spectrum news") are reporting,
+  not recommending: score the sentiment of the EVENT for that stock, and do not emit a call.
+
+CALLS RULES:
+  - Only emit a call when the post takes a clear directional position on a specific ticker
+  - Reporting a fact, asking a question, or posting a chart with no opinion is NOT a call
+  - call must be one of: buy, sell, hold, avoid, watch
+
+SUMMARY: 1-2 sentences describing what the post says. If it names no company and makes
+no market claim, say so plainly -- but never write that a post mentions no company when
+you have just named one in the stocks array or in this summary.
+
+Post:
+{transcript}
+"""
+
+
 EXTRACTION_PROMPT = """You are a senior financial analyst reviewing a financial media transcript. Your job is thorough extraction — completeness matters more than brevity.
 
 Source: {title}
@@ -179,28 +247,42 @@ _FALLBACK_THEMES = (
 )
 
 
-async def extract_from_transcript(transcript: str, title: str = "", known_themes: list[str] | None = None) -> dict:
+async def extract_from_transcript(
+    transcript: str,
+    title: str = "",
+    known_themes: list[str] | None = None,
+    *,
+    short_form: bool = False,
+) -> dict:
     """Use GPT-4o to extract stocks, themes, and generate summary. known_themes is the
     user's current tracked-theme list, passed in so extraction stays aligned with what
-    they've asked to follow rather than drifting into ad hoc naming."""
+    they've asked to follow rather than drifting into ad hoc naming.
+
+    `short_form` switches to the social-post prompt: a single X post is a few hundred
+    characters with one claim, so the transcript prompt's 12-sentence summary and
+    "read the whole episode" framing produce padding and invented structure. The
+    short-form prompt asks for a 1-2 sentence summary and a context string tied to the
+    post's specific claim, and allows an empty stocks array."""
     client = openai.AsyncOpenAI(api_key=settings.openai_api_key)
 
     truncated = transcript[:100000] if len(transcript) > 100000 else transcript
     themes_str = ", ".join(known_themes) if known_themes else _FALLBACK_THEMES
 
+    if short_form:
+        content = SOCIAL_POST_PROMPT.format(
+            title=title or "an X account", transcript=truncated
+        )
+    else:
+        content = EXTRACTION_PROMPT.format(
+            title=title or "Financial Media Content",
+            transcript=truncated,
+            themes=themes_str,
+        )
+
     response = await _create_with_retry(
         client,
         model="gpt-4o",
-        messages=[
-            {
-                "role": "user",
-                "content": EXTRACTION_PROMPT.format(
-                    title=title or "Financial Media Content",
-                    transcript=truncated,
-                    themes=themes_str,
-                ),
-            }
-        ],
+        messages=[{"role": "user", "content": content}],
         response_format={"type": "json_object"},
         temperature=0.1,
         # A single JSON blob has to hold the full 12-sentence summary plus every
@@ -208,7 +290,7 @@ async def extract_from_transcript(transcript: str, title: str = "", known_themes
         # that extraction-rich transcripts could get cut off mid-string, producing
         # invalid JSON (hard failure) or a truncated-but-parseable response missing
         # entries (silent partial extraction).
-        max_tokens=8000,
+        max_tokens=1500 if short_form else 8000,
     )
 
     return _sanitize_extraction(json.loads(response.choices[0].message.content))

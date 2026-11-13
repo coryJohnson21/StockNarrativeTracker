@@ -1,4 +1,4 @@
-import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview } from "@/types";
+import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay } from "@/types";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -10,6 +10,11 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || `API error ${res.status}`);
+  }
+  // A 204 carries no body, so parsing it as JSON throws and turns a successful
+  // DELETE into a rejected promise -- callers then treat the success as a failure.
+  if (res.status === 204 || res.headers.get("content-length") === "0") {
+    return undefined as T;
   }
   return res.json();
 }
@@ -203,12 +208,17 @@ export async function untrackTheme(name: string): Promise<void> {
 
 // --- Watchlist ---
 
-export async function getWatchlist(): Promise<{ items: WatchlistItem[] }> {
-  return apiFetch("/api/watchlist");
+export async function getWatchlist(
+  range: WatchlistRange = "7d"
+): Promise<{ items: WatchlistItem[]; range: WatchlistRange }> {
+  return apiFetch(`/api/watchlist?range=${range}`);
 }
 
-export async function addToWatchlist(ticker: string): Promise<WatchlistItem> {
-  return apiFetch<WatchlistItem>("/api/watchlist", {
+export async function addToWatchlist(
+  ticker: string,
+  range: WatchlistRange = "7d"
+): Promise<WatchlistItem> {
+  return apiFetch<WatchlistItem>(`/api/watchlist?range=${range}`, {
     method: "POST",
     body: JSON.stringify({ ticker }),
   });
@@ -294,6 +304,69 @@ export async function removeRedditFeed(id: string): Promise<void> {
 
 export async function pollRedditFeedNow(id: string): Promise<{ status: string; detail: string }> {
   return apiFetch(`/api/reddit/${id}/poll`, { method: "POST" });
+}
+
+// --- X Feeds ---
+
+export async function getXFeeds(): Promise<{ feeds: XFeed[]; configured: boolean }> {
+  return apiFetch("/api/x");
+}
+
+export async function getXOverview(): Promise<XOverview> {
+  return apiFetch("/api/x/overview");
+}
+
+export async function getXStatus(): Promise<XStatus> {
+  return apiFetch("/api/x/status");
+}
+
+export async function getXFeedDetail(id: string): Promise<XFeedDetail> {
+  return apiFetch(`/api/x/${id}`);
+}
+
+export async function getXFeedTrackRecord(id: string, horizon = 20): Promise<ChannelTrackRecord> {
+  return apiFetch(`/api/x/${id}/track-record?horizon=${horizon}`);
+}
+
+export async function addXFeed(
+  value: string,
+  kind: XFeedKind = "account",
+  label?: string,
+): Promise<XFeed> {
+  return apiFetch("/api/x", {
+    method: "POST",
+    body: JSON.stringify({ kind, value, label }),
+  });
+}
+
+export async function removeXFeed(id: string): Promise<void> {
+  await apiFetch(`/api/x/${id}`, { method: "DELETE" });
+}
+
+export async function pollXFeedNow(id: string): Promise<{ status: string; detail: string }> {
+  return apiFetch(`/api/x/${id}/poll`, { method: "POST" });
+}
+
+// --- X Daily Digest ---
+
+export async function getXDigest(day?: string, generate = false): Promise<XDigest> {
+  const q = new URLSearchParams();
+  if (day) q.set("day", day);
+  if (generate) q.set("generate", "true");
+  const qs = q.toString();
+  return apiFetch(`/api/x/digest${qs ? `?${qs}` : ""}`);
+}
+
+export async function getXDigestDays(): Promise<{ days: XDigestDay[] }> {
+  return apiFetch("/api/x/digest/days");
+}
+
+export async function generateXDigest(day?: string, force = false): Promise<XDigest> {
+  const q = new URLSearchParams();
+  if (day) q.set("day", day);
+  if (force) q.set("force", "true");
+  const qs = q.toString();
+  return apiFetch(`/api/x/digest/generate${qs ? `?${qs}` : ""}`, { method: "POST" });
 }
 
 // --- Dashboard ---

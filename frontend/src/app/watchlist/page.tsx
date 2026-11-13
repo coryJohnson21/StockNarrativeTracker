@@ -1,167 +1,355 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Star, Plus, Loader2, AlertCircle, X, Youtube, Newspaper, MessagesSquare, Landmark } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { SentimentBadge } from "@/components/SentimentBadge";
-import { MomentumBar } from "@/components/MomentumBadge";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Star, Loader2, AlertCircle, Undo2 } from "lucide-react";
+import type { WatchlistItem, WatchlistRange } from "@/types";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "@/lib/api";
-import type { WatchlistItem, BasketBreakdown } from "@/types";
+import { WatchlistRow, WATCH_ROW_GRID, WATCH_COL1_GRID } from "@/components/watchlist/WatchlistRow";
+import { AddTickerField } from "@/components/watchlist/AddTickerField";
 
-const BASKETS: { key: keyof WatchlistItem["baskets"]; label: string; icon: typeof Youtube }[] = [
-  { key: "youtube", label: "YouTube", icon: Youtube },
-  { key: "news", label: "News (CNBC, Bloomberg)", icon: Newspaper },
-  { key: "reddit", label: "Reddit & Forums", icon: MessagesSquare },
-  { key: "filing", label: "SEC Filings", icon: Landmark },
+type SortKey =
+  | "ticker"
+  | "momentum_score"
+  | "mentions"
+  | "mover"
+  | "current_price"
+  | "market_cap"
+  | "rsi_14"
+  | "added_at";
+
+const STRING_KEYS: SortKey[] = ["ticker"];
+
+const RANGES: { key: WatchlistRange; label: string }[] = [
+  { key: "7d", label: "7D" },
+  { key: "30d", label: "30D" },
+  { key: "all", label: "ALL" },
 ];
 
-function BasketTile({ label, icon: Icon, basket }: { label: string; icon: typeof Youtube; basket: BasketBreakdown }) {
-  return (
-    <div className="rounded-lg border p-3 space-y-1.5">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" />
-        {label}
-      </div>
-      <p className="text-lg font-bold tabular-nums">
-        {basket.mention_count}{" "}
-        <span className="text-xs font-normal text-muted-foreground">mentions</span>
-      </p>
-      {basket.mention_count > 0 ? (
-        <SentimentBadge score={basket.avg_sentiment} showNumber />
-      ) : (
-        <span className="text-xs text-muted-foreground">No data yet</span>
-      )}
-    </div>
-  );
+/** Total mentions across all four baskets in the current window. */
+function totalMentions(item: WatchlistItem): number {
+  return Object.values(item.baskets).reduce((sum, b) => sum + b.mention_count, 0);
+}
+
+/** Net change across all four baskets -- what "biggest mover" sorts on. */
+function totalDelta(item: WatchlistItem): number {
+  return Object.values(item.baskets).reduce((sum, b) => sum + b.mention_delta, 0);
 }
 
 export default function WatchlistPage() {
+  const router = useRouter();
   const [items, setItems] = useState<WatchlistItem[]>([]);
+  const [range, setRange] = useState<WatchlistRange>("7d");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [newTicker, setNewTicker] = useState("");
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>("added_at");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [selected, setSelected] = useState<string | null>(null);
+  // A duplicate add points at the row that already exists instead of showing an
+  // error -- the ticker being present is what the user wanted, not a failure.
+  const [flashed, setFlashed] = useState<string | null>(null);
+  // Removal is undoable rather than confirmed: a modal on every delete costs more
+  // than it saves when the action is this cheap to reverse.
+  const [undo, setUndo] = useState<WatchlistItem | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  function load() {
-    setLoading(true);
-    getWatchlist()
-      .then((res) => setItems(res.items))
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  }
+  const load = useCallback(
+    (r: WatchlistRange) => {
+      setLoading(true);
+      setError(null);
+      getWatchlist(r)
+        .then((res) => setItems(res.items))
+        .catch((e) => setError(e.message))
+        .finally(() => setLoading(false));
+    },
+    []
+  );
 
   useEffect(() => {
-    load();
+    load(range);
+  }, [range, load]);
+
+  useEffect(() => () => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
   }, []);
 
-  async function handleAdd(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newTicker.trim()) return;
-    setAdding(true);
+  function flash(ticker: string) {
+    setFlashed(ticker);
+    setTimeout(() => setFlashed((t) => (t === ticker ? null : t)), 2000);
+    listRef.current
+      ?.querySelector(`[data-row-ticker="${ticker}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  async function handleAdd(ticker: string) {
     setAddError(null);
+
+    const existing = items.find((i) => i.ticker === ticker);
+    if (existing) {
+      flash(ticker);
+      return;
+    }
+
+    setAdding(true);
     try {
-      const item = await addToWatchlist(newTicker.trim().toUpperCase());
-      setItems((prev) => [item, ...prev]);
-      setNewTicker("");
-    } catch (err: any) {
-      setAddError(err.message);
+      const item = await addToWatchlist(ticker, range);
+      setItems((prev) => [item, ...prev.filter((i) => i.ticker !== item.ticker)]);
+      flash(item.ticker);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      // The server is the real authority on duplicates -- another tab may have
+      // added it since this list loaded.
+      if (/already on the watchlist/i.test(message)) {
+        flash(ticker);
+        load(range);
+      } else {
+        setAddError(message);
+      }
     } finally {
       setAdding(false);
     }
   }
 
-  async function handleRemove(ticker: string) {
-    setItems((prev) => prev.filter((i) => i.ticker !== ticker));
+  function handleRemove(item: WatchlistItem) {
+    setItems((prev) => prev.filter((i) => i.ticker !== item.ticker));
+    setUndo(item);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setUndo(null), 8000);
+
+    removeFromWatchlist(item.ticker).catch(() => {
+      // Put it back and drop the undo offer -- the row never actually left.
+      setUndo(null);
+      load(range);
+    });
+  }
+
+  async function handleUndo() {
+    const item = undo;
+    if (!item) return;
+    setUndo(null);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
     try {
-      await removeFromWatchlist(ticker);
+      const restored = await addToWatchlist(item.ticker, range);
+      setItems((prev) => [restored, ...prev.filter((i) => i.ticker !== restored.ticker)]);
+      flash(restored.ticker);
     } catch {
-      load();
+      load(range);
     }
   }
 
+  function handleSort(key: SortKey) {
+    if (key === sortKey) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir(STRING_KEYS.includes(key) ? "asc" : "desc");
+    }
+  }
+
+  const visible = useMemo(() => {
+    const dir = sortDir === "desc" ? -1 : 1;
+    const value = (i: WatchlistItem): string | number | null => {
+      switch (sortKey) {
+        case "mentions":
+          return totalMentions(i);
+        case "mover":
+          return totalDelta(i);
+        case "added_at":
+          return new Date(i.added_at).getTime();
+        case "ticker":
+          return i.ticker;
+        default:
+          return i[sortKey] ?? null;
+      }
+    };
+
+    return [...items].sort((a, b) => {
+      const av = value(a);
+      const bv = value(b);
+      // Missing sinks to the bottom in both directions -- unknown is not "large".
+      const aMissing = av == null;
+      const bMissing = bv == null;
+      if (aMissing || bMissing) return aMissing && bMissing ? 0 : aMissing ? 1 : -1;
+      if (typeof av === "string" || typeof bv === "string") {
+        return String(av).localeCompare(String(bv)) * dir;
+      }
+      return ((av as number) - (bv as number)) * dir;
+    });
+  }, [items, sortKey, sortDir]);
+
+  useEffect(() => {
+    if (visible.length === 0) {
+      setSelected(null);
+    } else if (!selected || !visible.some((i) => i.ticker === selected)) {
+      setSelected(visible[0].ticker);
+    }
+  }, [visible, selected]);
+
+  /** ↑/↓ move the selection, Enter opens the ticker. Ignored while typing so the
+   *  add field keeps its own arrow-key behaviour. */
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const el = document.activeElement as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable) return;
+      if (visible.length === 0) return;
+
+      const i = visible.findIndex((s) => s.ticker === selected);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSelected(visible[Math.min(i + 1, visible.length - 1)].ticker);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSelected(visible[Math.max(i - 1, 0)].ticker);
+      } else if (e.key === "Enter" && selected) {
+        e.preventDefault();
+        router.push(`/stocks/${selected}`);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [visible, selected, router]);
+
+  const moved = useMemo(
+    () => items.filter((i) => i.previous_label && i.previous_label !== i.label).length,
+    [items]
+  );
+
+  const header = (label: string, key: SortKey, align: "left" | "right" = "left") => {
+    const active = sortKey === key;
+    return (
+      <button
+        type="button"
+        onClick={() => handleSort(key)}
+        className={`font-mono text-[11px] font-medium tracking-[0.06em] transition-colors ${
+          align === "right" ? "text-right" : "text-left"
+        } ${active ? "text-[#e8e6e3]" : "text-[#6f6f75] hover:text-[#a9a7a3]"}`}
+      >
+        {label}
+        <span aria-hidden="true" className={active ? "ml-1" : "ml-1 opacity-0"}>
+          {sortDir === "asc" ? "▴" : "▾"}
+        </span>
+      </button>
+    );
+  };
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-          <Star className="h-7 w-7 text-yellow-400" />
-          Watchlist
-        </h1>
-        <p className="text-muted-foreground mt-1">
-          Track specific tickers across YouTube, news, Reddit &amp; forums, and SEC filings.
-        </p>
+    <div>
+      <div className="flex items-end justify-between gap-4 flex-wrap px-[22px] pb-3 pt-1">
+        <div>
+          <h1 className="flex items-center gap-2 text-[18px] font-semibold leading-tight">
+            <Star className="h-4 w-4 text-[#e8b04a]" />
+            Watchlist
+          </h1>
+          <p className="font-mono text-[12px] text-[#6f6f75]">
+            {items.length} tracked · {moved} changed signal
+            {range !== "all" && " · counts vs prior window"}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <AddTickerField onAdd={handleAdd} adding={adding} />
+          {/* Range toggle: the windowed views are what make this page answer
+              "what changed", ALL restores lifetime totals. */}
+          <div className="flex items-center gap-0.5 rounded-sm border border-[#26262a] p-0.5">
+            {RANGES.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setRange(key)}
+                aria-pressed={range === key}
+                className={`rounded-[2px] px-2 py-1 font-mono text-[11px] transition-colors ${
+                  range === key
+                    ? "bg-[#26262a] text-[#e8e6e3]"
+                    : "text-[#6f6f75] hover:text-[#a9a7a3]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
-      <Card>
-        <CardContent className="pt-6">
-          <form onSubmit={handleAdd} className="flex items-center gap-3">
-            <Input
-              placeholder="Add a ticker (e.g. NVDA)"
-              value={newTicker}
-              onChange={(e) => setNewTicker(e.target.value)}
-              className="max-w-xs"
-            />
-            <Button type="submit" disabled={adding || !newTicker.trim()}>
-              {adding ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Plus className="h-4 w-4 mr-2" />}
-              Add
-            </Button>
-          </form>
-          {addError && (
-            <div className="flex items-center gap-2 text-sm text-red-400 mt-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {addError}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {addError && (
+        <div className="mx-[22px] mb-2 flex items-center gap-2 text-[12px] text-down">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          {addError}
+        </div>
+      )}
+
+      {/* Sticky column header, on the same grid as the rows. */}
+      <div
+        className="dock-thead-1b grid items-center gap-4 border-b border-[#1c1c1f] bg-background px-[22px] py-[10px]"
+        style={{ gridTemplateColumns: WATCH_ROW_GRID }}
+      >
+        <div className="grid min-w-0 gap-[14px]" style={{ gridTemplateColumns: WATCH_COL1_GRID }}>
+          {header("TICKER", "ticker")}
+          {header("SIGNAL", "momentum_score")}
+          {header("ADDED", "added_at")}
+        </div>
+        {/* Sits over the basket strip: "mentions" sorts on the totals shown,
+            "mover" on their net change. */}
+        <div className="flex items-center gap-2">
+          {header("MENTIONS", "mentions")}
+          <span className="text-[#3f3f45]">/</span>
+          {header("MOVER", "mover")}
+        </div>
+        <div className="text-right">{header("PRICE", "current_price", "right")}</div>
+        <div className="text-right">{header("MKT CAP", "market_cap", "right")}</div>
+        <div className="text-right">{header("RSI", "rsi_14", "right")}</div>
+        <div />
+      </div>
 
       {loading ? (
-        <div className="flex items-center justify-center h-40">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        <div className="flex h-32 items-center justify-center">
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
       ) : error ? (
-        <div className="flex items-center gap-2 text-sm text-red-400">
-          <AlertCircle className="h-4 w-4" />
-          {error}
-        </div>
+        <p className="px-[22px] py-4 text-sm text-down">Error: {error}</p>
       ) : items.length === 0 ? (
-        <div className="text-center text-muted-foreground py-16">
-          No tickers on your watchlist yet. Add one above to start tracking it.
+        <div className="py-12 text-center text-muted-foreground">
+          <Star className="mx-auto mb-3 h-8 w-8 opacity-25" />
+          <p className="text-sm">
+            Nothing on your watchlist yet. Add a ticker above to start tracking it.
+          </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {items.map((item) => (
-            <Card key={item.ticker}>
-              <CardHeader className="pb-2 flex flex-row items-start justify-between">
-                <div>
-                  <CardTitle className="text-lg font-mono flex items-center gap-2">
-                    <Link href={`/stocks/${item.ticker}`} className="hover:underline">
-                      {item.ticker}
-                    </Link>
-                  </CardTitle>
-                  {item.company_name && <CardDescription>{item.company_name}</CardDescription>}
-                </div>
-                <div className="flex items-center gap-3">
-                  {item.momentum_score !== undefined && item.momentum_score !== null && (
-                    <MomentumBar score={item.momentum_score} />
-                  )}
-                  <Button variant="ghost" size="sm" onClick={() => handleRemove(item.ticker)}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {BASKETS.map(({ key, label, icon }) => (
-                    <BasketTile key={key} label={label} icon={icon} basket={item.baskets[key]} />
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+        <div ref={listRef} role="rowgroup">
+          {visible.map((item) => (
+            <div key={item.ticker} data-row-ticker={item.ticker}>
+              <WatchlistRow
+                item={item}
+                range={range}
+                selected={item.ticker === selected}
+                highlighted={item.ticker === flashed}
+                onSelect={() => setSelected(item.ticker)}
+                onRemove={() => handleRemove(item)}
+              />
+            </div>
           ))}
+        </div>
+      )}
+
+      {undo && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-sm border border-[#26262a] bg-[#101013] px-3 py-2 shadow-lg"
+        >
+          <span className="font-mono text-[12px] text-[#a9a7a3]">
+            Removed {undo.ticker}
+          </span>
+          <button
+            type="button"
+            onClick={handleUndo}
+            className="flex items-center gap-1 rounded-sm px-2 py-1 font-mono text-[11px] text-[#e8e6e3] transition-colors hover:bg-[#1c1c20]"
+          >
+            <Undo2 className="h-3 w-3" />
+            UNDO
+          </button>
         </div>
       )}
     </div>

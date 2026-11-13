@@ -16,11 +16,13 @@ from sqlalchemy import select, func, or_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.models import Stock, StockMention, StockMomentum, StockPrice, MomentumSnapshot, InsiderTransaction
+from app.models.models import (
+    Stock, StockMention, StockMomentum, StockPrice, MomentumSnapshot, InsiderTransaction, Source,
+)
 from app.services import market_data
 from app.services.momentum import (
     MentionStats, _Universe, SELF_MENTION_WEIGHT, sentiment_to_label,
-    RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS,
+    source_type_weight, RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,8 +51,11 @@ class MentionSeries:
         self.cum_s = [0.0] * (n + 1)
         self.cum_src = [0] * (n + 1)
         seen = set()
-        for i, (_, sentiment, is_self, source_id) in enumerate(rows):
-            w = SELF_MENTION_WEIGHT if is_self else 1.0
+        for i, (_, sentiment, is_self, source_id, source_type) in enumerate(rows):
+            # Same weighting as live scoring, minus Source.reliability_weight: that one
+            # is derived from realized returns, so using it here would leak the future
+            # into a point-in-time snapshot. The channel prior is static, so it is safe.
+            w = (SELF_MENTION_WEIGHT if is_self else 1.0) * source_type_weight(source_type)
             s = float(sentiment or 0.0)
             self.cum_w[i + 1] = self.cum_w[i] + w
             self.cum_ws[i + 1] = self.cum_ws[i] + s * w
@@ -131,8 +136,10 @@ async def rebuild_momentum_snapshots(
         await db.execute(
             select(
                 StockMention.stock_id, StockMention.mentioned_at, StockMention.sentiment_score,
-                StockMention.is_self_mention, StockMention.source_id,
-            ).where(StockMention.mentioned_at.isnot(None))
+                StockMention.is_self_mention, StockMention.source_id, Source.type.label("source_type"),
+            )
+            .outerjoin(Source, StockMention.source_id == Source.id)
+            .where(StockMention.mentioned_at.isnot(None))
         )
     ).all()
     if not rows:
@@ -140,7 +147,9 @@ async def rebuild_momentum_snapshots(
 
     by_stock: dict = defaultdict(list)
     for r in rows:
-        by_stock[r.stock_id].append((r.mentioned_at, r.sentiment_score, r.is_self_mention, r.source_id))
+        by_stock[r.stock_id].append(
+            (r.mentioned_at, r.sentiment_score, r.is_self_mention, r.source_id, r.source_type)
+        )
     series = {sid: MentionSeries(ms) for sid, ms in by_stock.items()}
     insiders = await _load_insider_series(db)
 

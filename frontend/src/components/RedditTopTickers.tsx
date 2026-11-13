@@ -5,30 +5,35 @@ import { Flame } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SymbolStatusBadge } from "@/components/SymbolStatusBadge";
 import { formatSentiment, sentimentColor } from "@/lib/utils";
-import type { RedditTopTicker } from "@/types";
+import type { RedditTopTicker, XTopTicker } from "@/types";
 
-/** The tickers a set of Reddit posts talked about most. Used both for the whole
- *  Reddit surface (trailing week) and for a single subreddit (all time), so the
- *  heading and blurb are caller-supplied. */
+/** The tickers a set of social posts talked about most. Used for the whole Reddit
+ *  or X surface (trailing week) and for a single feed (all time), so the heading
+ *  and blurb are caller-supplied.
+ *
+ *  Reddit and X rank on identical terms, so both share this component -- the only
+ *  difference is the accent color, which keeps the two surfaces visually distinct. */
 export function RedditTopTickers({
   tickers,
   title = "Most mentioned",
   description,
   emptyMessage = "No tickers mentioned yet. They show up once posts have been ingested and processed.",
   rank = false,
+  iconClassName = "text-orange-400",
 }: {
-  tickers: RedditTopTicker[];
+  tickers: (RedditTopTicker | XTopTicker)[];
   title?: string;
   description?: string;
   emptyMessage?: string;
   /** Show 1/2/3 position numbers — for the short "top 3" cut. */
   rank?: boolean;
+  iconClassName?: string;
 }) {
   return (
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
-          <Flame className="h-4 w-4 text-orange-400" />
+          <Flame className={`h-4 w-4 ${iconClassName}`} />
           {title}
         </CardTitle>
         {description && <CardDescription>{description}</CardDescription>}

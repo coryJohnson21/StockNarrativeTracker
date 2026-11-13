@@ -25,6 +25,26 @@ class Settings(BaseSettings):
     # comments and is subject to anti-bot blocking.
     reddit_client_id: str = ""
     reddit_client_secret: str = ""
+    x_poll_interval_minutes: int = 240
+    # X (Twitter) API v2 app-only bearer token, from the X developer console:
+    # developer.x.com -> Project -> your App -> "Keys and tokens" -> Bearer Token.
+    # App-only auth is all we need: we read public posts and never act as a user.
+    # Without it the X section still lists feeds but every poll fails -- X has no
+    # anonymous fallback the way Reddit's Atom feed does, so there is nothing to
+    # degrade to. X is pay-per-use (prepaid credits, ~$0.005 per post read); a
+    # project with no credits gets 402 on reads.
+    x_bearer_token: str = ""
+    # Ceiling on posts pulled per feed per poll -- a backstop, not a budget. X bills
+    # per post RETURNED ($0.005 each, pay-per-use), and since_id means a poll only
+    # ever returns genuinely new posts, so a generous ceiling costs nothing extra
+    # while stopping a busy account's backlog from being truncated.
+    x_max_results: int = 50
+
+    @property
+    def has_x(self) -> bool:
+        """Whether X ingestion is usable. Checked before polling so a missing token
+        surfaces as a clear 'not configured' state instead of a 401 per feed."""
+        return bool(self.x_bearer_token.strip())
 
     @property
     def has_openai(self) -> bool:

@@ -403,7 +403,14 @@ export interface BasketBreakdown {
   mention_count: number;
   avg_sentiment: number;
   unique_sources: number;
+  /** Same-length window immediately before the one shown. Both this and
+   *  mention_delta are 0 for range="all", which has no prior period. */
+  prior_mention_count: number;
+  mention_delta: number;
 }
+
+/** Trailing window the watchlist counts are measured over. */
+export type WatchlistRange = "7d" | "30d" | "all";
 
 export interface WatchlistItem {
   ticker: string;
@@ -416,6 +423,20 @@ export interface WatchlistItem {
     reddit: BasketBreakdown;
     filing: BasketBreakdown;
   };
+  /** Narrative stage and market context, mirroring StockTrending so the
+   *  watchlist can show the same columns the browse page does. */
+  label?: string;
+  previous_label?: string;
+  current_price?: number;
+  market_cap?: number;
+  rsi_14?: number | null;
+  day_change_pct?: number | null;
+  mention_spark_7d?: number[] | null;
+  symbol_status?: SymbolStatus | null;
+  mention_count_7d?: number;
+  mention_count_30d?: number;
+  avg_sentiment?: number;
+  unique_sources?: number;
 }
 
 export interface PodcastFeed {
@@ -534,6 +555,87 @@ export interface RedditOverview {
   total_posts: number;
   top_tickers_7d: RedditTopTicker[];
   trailing_days: number;
+}
+
+export type XFeedKind = "account" | "search";
+
+export interface XFeed {
+  id: string;
+  kind: XFeedKind;
+  value: string;
+  label: string;
+  last_polled_at?: string;
+  created_at: string;
+  post_count: number;
+}
+
+/** One ingested X post — each post is its own source. */
+export interface XPost {
+  id: string;
+  title?: string | null;
+  url?: string | null;
+  published_at?: string | null;
+  created_at?: string | null;
+  status: string;
+  error_message?: string | null;
+  summary?: string | null;
+  handle?: string | null;
+  like_count?: number | null;
+  repost_count?: number | null;
+}
+
+export interface XTopTicker {
+  ticker: string;
+  company_name?: string | null;
+  symbol_status?: SymbolStatus | null;
+  mention_count: number;
+  unique_posts: number;
+  avg_sentiment?: number | null;
+}
+
+export interface XFeedDetail extends XFeed {
+  posts: XPost[];
+  top_tickers: XTopTicker[];
+}
+
+export interface XOverview {
+  feeds: XFeed[];
+  total_posts: number;
+  top_tickers_7d: XTopTicker[];
+  trailing_days: number;
+  /** False when no bearer token is set — the page shows setup steps instead. */
+  configured: boolean;
+}
+
+export interface XStatus {
+  configured: boolean;
+  ok: boolean;
+  detail: string;
+  rate_limited: boolean;
+  reset_at?: number | null;
+}
+
+export interface XDigestTicker {
+  ticker: string;
+  mention_count: number;
+}
+
+/** One trading day's AI recap of the tracked X feeds. */
+export interface XDigest {
+  digest_date: string;
+  summary?: string | null;
+  post_count: number;
+  mention_count: number;
+  top_tickers: XDigestTicker[];
+  generated_at?: string | null;
+  /** False when the day has no recap yet (not generated, or no posts that day). */
+  available: boolean;
+}
+
+export interface XDigestDay {
+  digest_date: string;
+  has_digest: boolean;
+  post_count: number;
 }
 
 export interface StockFiling {

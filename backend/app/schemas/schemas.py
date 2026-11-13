@@ -1,6 +1,6 @@
 from pydantic import BaseModel, HttpUrl, computed_field, field_validator
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, date
 from uuid import UUID
 
 
@@ -135,8 +135,10 @@ class StockFilingResponse(BaseModel):
     strategic_actions: Optional[str] = None
 
 
+
 class StockFilingListResponse(BaseModel):
     filings: List[StockFilingResponse]
+
 
 
 # --- Themes ---
@@ -187,6 +189,10 @@ class BasketBreakdown(BaseModel):
     mention_count: int
     avg_sentiment: float
     unique_sources: int
+    # Same-length window immediately before the one being shown, and the change
+    # between them. Both are 0 when range="all", which has no prior period.
+    prior_mention_count: int = 0
+    mention_delta: int = 0
 
 
 class WatchlistItemResponse(BaseModel):
@@ -195,10 +201,25 @@ class WatchlistItemResponse(BaseModel):
     momentum_score: Optional[float]
     added_at: datetime
     baskets: dict[str, BasketBreakdown]
+    # Narrative stage and market context, mirroring StockMomentumResponse so the
+    # watchlist shows no less than the browse page does for the same ticker.
+    label: Optional[str] = None
+    previous_label: Optional[str] = None
+    current_price: Optional[float] = None
+    market_cap: Optional[float] = None
+    rsi_14: Optional[float] = None
+    day_change_pct: Optional[float] = None
+    mention_spark_7d: Optional[List[int]] = None
+    symbol_status: Optional[str] = None
+    mention_count_7d: Optional[int] = None
+    mention_count_30d: Optional[int] = None
+    avg_sentiment: Optional[float] = None
+    unique_sources: Optional[int] = None
 
 
 class WatchlistListResponse(BaseModel):
     items: List[WatchlistItemResponse]
+    range: str = "7d"
 
 
 # --- Podcast Feeds ---
@@ -297,6 +318,112 @@ class RedditOverviewResponse(BaseModel):
     total_posts: int
     top_tickers_7d: List[RedditTopTicker]
     trailing_days: int
+
+
+# --- X (Twitter) ---
+
+class XFeedAddRequest(BaseModel):
+    """Either an account handle or a raw X search query. `kind` defaults to account
+    since tracking a specific voice is the common case."""
+    kind: str = "account"
+    value: str
+    label: Optional[str] = None
+
+
+class XFeedResponse(BaseModel):
+    id: UUID
+    kind: str
+    value: str
+    label: str
+    last_polled_at: Optional[datetime]
+    created_at: datetime
+    post_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class XFeedListResponse(BaseModel):
+    feeds: List[XFeedResponse]
+    configured: bool
+
+
+class XPostResponse(BaseModel):
+    """One ingested X post. Each post is its own Source, so a feed's mention counts
+    are counts of real posts (see tasks/x_poll.py)."""
+    id: UUID
+    title: Optional[str]
+    url: Optional[str]
+    published_at: Optional[datetime]
+    created_at: Optional[datetime]
+    status: str
+    error_message: Optional[str]
+    summary: Optional[str] = None
+    handle: Optional[str] = None
+    like_count: Optional[int] = None
+    repost_count: Optional[int] = None
+
+
+class XTopTicker(BaseModel):
+    """A ticker ranked by how often an X feed's posts mentioned it."""
+    ticker: str
+    company_name: Optional[str] = None
+    symbol_status: Optional[str] = None
+    mention_count: int
+    unique_posts: int
+    avg_sentiment: Optional[float] = None
+
+
+class XFeedDetailResponse(XFeedResponse):
+    posts: List[XPostResponse]
+    top_tickers: List[XTopTicker]
+
+
+class XOverviewResponse(BaseModel):
+    """The X landing page: every tracked feed plus what X has been talking about
+    lately. `configured` is false when no bearer token is set, which the page uses
+    to show setup instructions instead of an empty state."""
+    feeds: List[XFeedResponse]
+    total_posts: int
+    top_tickers_7d: List[XTopTicker]
+    trailing_days: int
+    configured: bool
+
+
+class XDigestTicker(BaseModel):
+    ticker: str
+    mention_count: int
+
+
+class XDigestResponse(BaseModel):
+    """One trading day's AI recap of the tracked X feeds."""
+    digest_date: date
+    summary: Optional[str] = None
+    post_count: int = 0
+    mention_count: int = 0
+    top_tickers: List[XDigestTicker] = []
+    generated_at: Optional[datetime] = None
+    # False when the requested day has no recap yet (not generated, or no posts).
+    available: bool = True
+
+
+class XDigestDay(BaseModel):
+    """One entry in the day picker."""
+    digest_date: date
+    has_digest: bool
+    post_count: int
+
+
+class XDigestListResponse(BaseModel):
+    days: List[XDigestDay]
+
+
+class XStatusResponse(BaseModel):
+    configured: bool
+    ok: bool
+    detail: str
+    rate_limited: bool = False
+    reset_at: Optional[int] = None
 
 
 # --- Dashboard Stats ---

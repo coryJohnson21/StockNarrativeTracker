@@ -29,6 +29,12 @@ logger = logging.getLogger(__name__)
 # fails fast (no download/transcode) instead of discovering the 25MB cap the hard way.
 _MAX_PODCAST_DURATION_SECONDS = 100 * 60
 
+# An X post past this length is a thread/recap rather than a single remark, and is
+# extracted with the full transcript prompt so every ticker it lists is captured.
+# Sized above a long single post (~280 chars plus the handle prefix) and well below
+# a real recap thread, which runs into the thousands.
+X_LONGFORM_CHARS = 900
+
 
 async def _get_or_create_stock(db: AsyncSession, ticker: str, company: str) -> Stock:
     result = await db.execute(select(Stock).where(Stock.ticker == ticker))
@@ -276,7 +282,18 @@ async def _store_and_process(db: AsyncSession, source: Source, transcript_text: 
     # Step 1: Extract entities, steered toward the user's currently tracked themes
     tracked_result = await db.execute(select(Theme.name).where(Theme.is_tracked.is_(True)))
     tracked_themes = [name for (name,) in tracked_result.all()]
-    extraction = await extract_from_transcript(transcript_text, source.title or "", known_themes=tracked_themes)
+    # Short X posts are a few hundred characters with a single claim, so they get the
+    # short-form prompt instead of the transcript one (see services/extraction.py).
+    # Long-form X posts are different animals -- a market recap thread can run
+    # thousands of characters and name twenty tickers -- so those take the full
+    # transcript prompt, which is built to enumerate everything mentioned.
+    short_form = source.type == "x" and len(transcript_text) < X_LONGFORM_CHARS
+    extraction = await extract_from_transcript(
+        transcript_text,
+        source.channel or source.title or "",
+        known_themes=tracked_themes,
+        short_form=short_form,
+    )
 
     # Step 1b: Filing/earnings sources also get a dedicated period/teaser/earnings
     # summary -- the generic transcript summary above is structured for financial
@@ -288,14 +305,24 @@ async def _store_and_process(db: AsyncSession, source: Source, transcript_text: 
     # Step 2: Generate embedding
     embedding = await generate_embedding(transcript_text)
 
-    # Step 3: Store transcript
-    transcript = Transcript(
-        source_id=source.id,
-        content=transcript_text,
-        embedding=embedding,
-    )
-    db.add(transcript)
+    # Step 3: Store transcript. Reprocessing an already-ingested source is a normal
+    # operation (prompt fixes, re-extraction), and transcripts.source_id is unique,
+    # so update in place rather than inserting a duplicate and failing the whole run.
+    existing_transcript = (
+        await db.execute(select(Transcript).where(Transcript.source_id == source.id))
+    ).scalar_one_or_none()
+    if existing_transcript is not None:
+        existing_transcript.content = transcript_text
+        existing_transcript.embedding = embedding
+    else:
+        db.add(Transcript(source_id=source.id, content=transcript_text, embedding=embedding))
     await db.flush()
+
+    # Previous run's extractions for this source, if any -- cleared so a reprocess
+    # replaces them instead of double-counting every mention. (_store_calls does the
+    # same for calls.)
+    await db.execute(delete(StockMention).where(StockMention.source_id == source.id))
+    await db.execute(delete(ThemeMention).where(ThemeMention.source_id == source.id))
 
     # Step 4: Store stock mentions. Timestamp them by when the source was published,
     # not when we happened to ingest it -- otherwise a backfilled filing or an old

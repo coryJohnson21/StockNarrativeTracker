@@ -7,10 +7,11 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine, Base, AsyncSessionLocal
-from app.routers import ingest, stocks, themes, sources, sec, watchlist, podcasts, reddit, research, insiders
+from app.routers import ingest, stocks, themes, sources, sec, watchlist, podcasts, reddit, research, insiders, x
 from app.tasks.sec_scan import scan_all_sp500
 from app.tasks.podcast_poll import poll_all_feeds
 from app.tasks.reddit_poll import poll_all_subreddits
+from app.tasks.x_poll import poll_all_x_feeds
 from app.models.models import RedditFeed
 from sqlalchemy import select
 
@@ -67,6 +68,15 @@ async def _periodic_reddit_poll():
             logger.exception("Periodic Reddit poll failed")
 
 
+async def _periodic_x_poll():
+    while True:
+        await asyncio.sleep(settings.x_poll_interval_minutes * 60)
+        try:
+            await poll_all_x_feeds()
+        except Exception:
+            logger.exception("Periodic X poll failed")
+
+
 async def _periodic_market_data_refresh():
     from app.services.momentum import refresh_market_data_cache
     while True:
@@ -111,10 +121,11 @@ async def lifespan(app: FastAPI):
         tasks += [
             asyncio.create_task(_periodic_podcast_poll()),
             asyncio.create_task(_periodic_reddit_poll()),
+            asyncio.create_task(_periodic_x_poll()),
             asyncio.create_task(_periodic_market_data_refresh()),
             asyncio.create_task(_periodic_research_refresh()),
         ]
-        logger.info("Auto-ingest enabled: periodic podcast/Reddit polling + market data + daily research refresh started")
+        logger.info("Auto-ingest enabled: periodic podcast/Reddit/X polling + market data + daily research refresh started")
     else:
         logger.info("Auto-ingest disabled (ENABLE_AUTO_INGEST not set); use on-demand endpoints")
     yield
@@ -146,6 +157,7 @@ app.include_router(sec.router, prefix="/api")
 app.include_router(watchlist.router, prefix="/api")
 app.include_router(podcasts.router, prefix="/api")
 app.include_router(reddit.router, prefix="/api")
+app.include_router(x.router, prefix="/api")
 app.include_router(research.router, prefix="/api")
 app.include_router(insiders.router, prefix="/api")
 

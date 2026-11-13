@@ -2,12 +2,14 @@ import pytest
 
 from app.services.momentum import (
     MentionStats,
+    REDDIT_SENTIMENT_WEIGHT,
     _compute_score,
     confidence_label,
     growth_component,
     sentiment_to_label,
     share_of_voice_percentile,
     shrunk_sentiment,
+    source_type_weight,
 )
 
 
@@ -191,3 +193,48 @@ def test_growth_rate_with_no_history():
 def test_weighted_avg_sentiment_handles_zero_weight():
     assert MentionStats().w_avg_sentiment == 0.0
     assert MentionStats(w_total=2.0, w_sentiment_sum=100.0).w_avg_sentiment == 50.0
+
+
+# --- per-channel weighting --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "source_type, expected",
+    [
+        ("reddit", REDDIT_SENTIMENT_WEIGHT),
+        ("wallstreetbets", REDDIT_SENTIMENT_WEIGHT),
+        ("r/wallstreetbets", REDDIT_SENTIMENT_WEIGHT),
+        ("r/stocks", REDDIT_SENTIMENT_WEIGHT),
+        ("Reddit", REDDIT_SENTIMENT_WEIGHT),  # matched case-insensitively
+        ("news", 1.0),
+        ("youtube", 1.0),
+        ("podcast", 1.0),
+        ("earnings_call", 1.0),
+        ("10-K", 1.0),
+        ("something-new", 1.0),  # unknown channels are full weight
+        (None, 1.0),
+        ("", 1.0),
+    ],
+)
+def test_source_type_weight(source_type, expected):
+    assert source_type_weight(source_type) == expected
+
+
+def test_reddit_counts_for_less_than_other_channels():
+    assert 0 < source_type_weight("reddit") < source_type_weight("news")
+
+
+def test_reddit_sentiment_moves_score_less_than_news_sentiment():
+    """Same bullish reading, same mention count: the Reddit-sourced version must
+    score lower because its weighted mention total is smaller."""
+    def score(weight):
+        return _compute_score(
+            freq_percentile=0.5,
+            recent_7d=5 * weight,
+            prior_23d=5 * weight,
+            avg_sentiment=80.0,
+            total_mentions=5 * weight,
+            unique_sources=3,
+        )
+
+    assert score(REDDIT_SENTIMENT_WEIGHT) < score(1.0)
