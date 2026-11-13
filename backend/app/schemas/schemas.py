@@ -134,11 +134,40 @@ class StockFilingResponse(BaseModel):
     capital_returns: Optional[str] = None
     strategic_actions: Optional[str] = None
 
+    @classmethod
+    def from_source(cls, source, **extra):
+        """Build from a filing Source; the extracted fields live in its metadata."""
+        meta = source.source_metadata or {}
+        fields = {
+            name: meta.get(name)
+            for name in cls.model_fields
+            if name not in ("id", "type", "url", "title", "published_at") and name not in extra
+        }
+        return cls(
+            id=source.id,
+            type=source.type,
+            url=source.url,
+            title=source.title,
+            published_at=source.published_at,
+            **fields,
+            **extra,
+        )
 
 
 class StockFilingListResponse(BaseModel):
     filings: List[StockFilingResponse]
 
+
+class FilingFeedItem(StockFilingResponse):
+    """A filing on the cross-company Filings page, so it carries whose it is."""
+    ticker: Optional[str] = None
+    company: Optional[str] = None
+
+
+class FilingFeedResponse(BaseModel):
+    filings: List[FilingFeedItem]
+    total: int
+    counts: dict[str, int]
 
 
 # --- Themes ---

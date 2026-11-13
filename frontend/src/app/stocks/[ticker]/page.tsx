@@ -14,6 +14,7 @@ import { getStockProfile, getStockFilings } from "@/lib/api";
 import { formatLargeNumber, formatRatio, formatPrice } from "@/lib/utils";
 import { StockPriceChart } from "@/components/StockPriceChart";
 import { SymbolStatusBadge } from "@/components/SymbolStatusBadge";
+import { FilingEntry } from "@/components/FilingEntry";
 import { MomentumHistoryChart } from "@/components/MomentumHistoryChart";
 import type { StockProfile, StockFiling, CallType } from "@/types";
 
@@ -43,29 +44,6 @@ function consensusLabel(value?: number | null): string {
   if (value > -0.5) return "Leaning bearish";
   return "Strongly bearish";
 }
-
-function filingPeriodLabel(f: StockFiling): string {
-  if (f.period) return f.period;
-  if (f.published_at) return new Date(f.published_at).toLocaleDateString("en-US", { month: "short", year: "numeric" });
-  return f.type;
-}
-
-function filingSnippet(f: StockFiling): string | undefined {
-  if (f.teaser) return f.teaser;
-  return f.summary?.split(/(?<=[.!?])\s/)[0];
-}
-
-function pctLabel(pct?: number): string | undefined {
-  if (pct === undefined || pct === null) return undefined;
-  return `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
-}
-
-const GUIDANCE_VARIANT: Record<string, "bullish" | "bearish" | "neutral" | "secondary"> = {
-  raised: "bullish",
-  lowered: "bearish",
-  maintained: "neutral",
-  initiated: "secondary",
-};
 
 function StatTile({
   label,
@@ -417,99 +395,11 @@ export default function StockDetailPage() {
                   </div>
                   {filings.length > 0 && (
                     <ul className="space-y-4 pt-3 border-t">
-                      {filings.map((f) => {
-                        const snippet = filingSnippet(f);
-                        return (
-                          <li key={f.id}>
-                            <a
-                              href={f.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="group flex items-start gap-2 hover:underline"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5 shrink-0 mt-0.5 text-muted-foreground group-hover:text-foreground" />
-                              <span className="text-sm font-semibold text-foreground leading-snug">
-                                {filingPeriodLabel(f)}
-                                {snippet && <>: {snippet}</>}
-                              </span>
-                            </a>
-                            <p className="text-[11px] text-muted-foreground mt-0.5 pl-[22px]">
-                              {f.type}
-                              {f.published_at ? ` · ${new Date(f.published_at).toLocaleDateString()}` : ""}
-                            </p>
-                            {(f.revenue != null || f.eps != null || f.guidance_direction) && (
-                              <div className="flex flex-wrap items-start gap-x-6 gap-y-1.5 mt-2 pl-[22px] text-xs">
-                                {f.revenue != null && (
-                                  <div className="flex items-start gap-1.5">
-                                    <span>
-                                      <span className="text-muted-foreground">Revenue </span>
-                                      <span className="font-medium text-foreground">${formatLargeNumber(f.revenue)}</span>
-                                    </span>
-                                    {(f.revenue_yoy_pct != null || f.revenue_qoq_pct != null) && (
-                                      <div className="flex flex-col leading-tight">
-                                        {f.revenue_yoy_pct != null && (
-                                          <span className={f.revenue_yoy_pct >= 0 ? "text-green-400" : "text-red-400"}>
-                                            {pctLabel(f.revenue_yoy_pct)} YoY
-                                          </span>
-                                        )}
-                                        {f.revenue_qoq_pct != null && (
-                                          <span className={f.revenue_qoq_pct >= 0 ? "text-green-400" : "text-red-400"}>
-                                            {pctLabel(f.revenue_qoq_pct)} QoQ
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                                {f.eps != null && (
-                                  <div className="flex items-start gap-1.5">
-                                    <span>
-                                      <span className="text-muted-foreground">EPS </span>
-                                      <span className="font-medium text-foreground">${f.eps.toFixed(2)}</span>
-                                    </span>
-                                    {(f.eps_yoy_pct != null || f.eps_qoq_pct != null) && (
-                                      <div className="flex flex-col leading-tight">
-                                        {f.eps_yoy_pct != null && (
-                                          <span className={f.eps_yoy_pct >= 0 ? "text-green-400" : "text-red-400"}>
-                                            {pctLabel(f.eps_yoy_pct)} YoY
-                                          </span>
-                                        )}
-                                        {f.eps_qoq_pct != null && (
-                                          <span className={f.eps_qoq_pct >= 0 ? "text-green-400" : "text-red-400"}>
-                                            {pctLabel(f.eps_qoq_pct)} QoQ
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                                {f.guidance_direction && (
-                                  <Badge variant={GUIDANCE_VARIANT[f.guidance_direction]} className="capitalize">
-                                    Guidance {f.guidance_direction}
-                                  </Badge>
-                                )}
-                              </div>
-                            )}
-                            {f.capital_returns && (
-                              <p className="text-[11px] text-muted-foreground mt-1.5 pl-[22px]">
-                                <span className="text-foreground font-medium">Capital returns — </span>
-                                {f.capital_returns}
-                              </p>
-                            )}
-                            {f.strategic_actions && (
-                              <p className="text-[11px] text-muted-foreground mt-1 pl-[22px]">
-                                <span className="text-foreground font-medium">Strategic — </span>
-                                {f.strategic_actions}
-                              </p>
-                            )}
-                            {(f.filing_summary || f.summary) && (
-                              <p className="text-xs text-muted-foreground leading-relaxed mt-1.5 pl-[22px]">
-                                {f.filing_summary || f.summary}
-                              </p>
-                            )}
-                          </li>
-                        );
-                      })}
+                      {filings.map((f) => (
+                        <li key={f.id}>
+                          <FilingEntry filing={f} />
+                        </li>
+                      ))}
                     </ul>
                   )}
                 </div>

@@ -296,30 +296,7 @@ async def get_stock_filings(
     )
     sources = (await db.execute(q)).scalars().all()
 
-    filings = [
-        StockFilingResponse(
-            id=source.id,
-            type=source.type,
-            url=source.url,
-            title=source.title,
-            published_at=source.published_at,
-            period=(source.source_metadata or {}).get("period"),
-            teaser=(source.source_metadata or {}).get("teaser"),
-            summary=(source.source_metadata or {}).get("summary"),
-            filing_summary=(source.source_metadata or {}).get("filing_summary"),
-            revenue=(source.source_metadata or {}).get("revenue"),
-            revenue_yoy_pct=(source.source_metadata or {}).get("revenue_yoy_pct"),
-            revenue_qoq_pct=(source.source_metadata or {}).get("revenue_qoq_pct"),
-            eps=(source.source_metadata or {}).get("eps"),
-            eps_yoy_pct=(source.source_metadata or {}).get("eps_yoy_pct"),
-            eps_qoq_pct=(source.source_metadata or {}).get("eps_qoq_pct"),
-            net_income=(source.source_metadata or {}).get("net_income"),
-            guidance_direction=(source.source_metadata or {}).get("guidance_direction"),
-            capital_returns=(source.source_metadata or {}).get("capital_returns"),
-            strategic_actions=(source.source_metadata or {}).get("strategic_actions"),
-        )
-        for source in sources
-    ]
+    filings = [StockFilingResponse.from_source(source) for source in sources]
     return {"filings": filings}
 
 

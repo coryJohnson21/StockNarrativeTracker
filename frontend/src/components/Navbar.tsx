@@ -25,6 +25,7 @@ const manage = [
   { href: "/subscriptions", label: "Subscriptions" },
   { href: "/reddit", label: "Reddit Feeds" },
   { href: "/x", label: "X Feeds" },
+  { href: "/filings", label: "SEC Filings" },
   { href: "/sources", label: "Sources" },
 ];
 

@@ -664,6 +664,22 @@ export interface StockFiling {
   strategic_actions?: string;
 }
 
+/** A 10-Q/10-K on the cross-company Filings page. */
+export interface FilingFeedItem extends StockFiling {
+  ticker?: string | null;
+  company?: string | null;
+}
+
+export type PeriodicForm = "10-Q" | "10-K";
+
+export interface FilingFeed {
+  filings: FilingFeedItem[];
+  /** Matching filings for the selected form (both forms when none selected). */
+  total: number;
+  /** Matching filings per form, ignoring the form filter, for the tab labels. */
+  counts: Record<PeriodicForm, number>;
+}
+
 export interface Mention {
   source_title?: string;
   source_type?: string;

@@ -1,10 +1,66 @@
 from typing import Optional
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy import desc, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data.sp500 import get_sp500_constituents
+from app.database import get_db
+from app.models.models import Source
+from app.schemas.schemas import FilingFeedItem, FilingFeedResponse
 from app.tasks.sec_scan import scan_ticker, scan_all_sp500, retry_failed_sec_filings, BACKFILL_SINCE
 
 router = APIRouter(prefix="/sec", tags=["sec"])
+
+# Quarterly and annual reports. 8-Ks are event notices with no period financials,
+# so they stay on the per-stock page rather than in this feed.
+PERIODIC_FORMS = ("10-Q", "10-K")
+
+
+@router.get("/filings", response_model=FilingFeedResponse)
+async def list_filings(
+    form: Optional[str] = Query(None, description="10-Q or 10-K; omit for both"),
+    ticker: Optional[str] = Query(None),
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db),
+):
+    """Every company's 10-Q and 10-K filings, newest by filing date. Only processed
+    filings are listed, since an unprocessed one has no summary or metrics to show."""
+    if form is not None and form not in PERIODIC_FORMS:
+        raise HTTPException(status_code=400, detail=f"form must be one of {', '.join(PERIODIC_FORMS)}")
+
+    base = select(Source).where(Source.type.in_(PERIODIC_FORMS), Source.status == "completed")
+    if ticker:
+        base = base.where(Source.source_metadata["ticker"].astext == ticker.strip().upper())
+
+    matched = base.subquery()
+    count_rows = (
+        await db.execute(select(matched.c.type, func.count()).group_by(matched.c.type))
+    ).all()
+    counts = {f: 0 for f in PERIODIC_FORMS}
+    counts.update({t: n for t, n in count_rows})
+
+    q = base.where(Source.type == form) if form else base
+    rows = (
+        await db.execute(
+            q.order_by(desc(func.coalesce(Source.published_at, Source.created_at)), desc(Source.id))
+            .limit(limit)
+            .offset(offset)
+        )
+    ).scalars().all()
+
+    return FilingFeedResponse(
+        filings=[
+            FilingFeedItem.from_source(
+                s,
+                ticker=(s.source_metadata or {}).get("ticker"),
+                company=s.channel,
+            )
+            for s in rows
+        ],
+        total=counts[form] if form else sum(counts.values()),
+        counts=counts,
+    )
 
 
 @router.get("/sp500")
