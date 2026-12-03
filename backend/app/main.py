@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine, Base, AsyncSessionLocal
-from app.routers import ingest, stocks, themes, sources, sec, watchlist, podcasts, reddit, research, insiders, x
+from app.routers import ingest, stocks, themes, sources, sec, watchlist, podcasts, reddit, research, insiders, x, alerts
 from app.tasks.sec_scan import scan_all_sp500
 from app.tasks.podcast_poll import poll_all_feeds
 from app.tasks.reddit_poll import poll_all_subreddits
@@ -31,6 +31,18 @@ async def _seed_reddit_feeds() -> None:
     logger.info("Reddit feeds seeded")
 
 
+async def _evaluate_watchlist_signals(reason: str) -> None:
+    """Re-run the divergence detectors for every watchlist name. Insider trades and
+    prices arrive outside source processing, so they need their own pass."""
+    from app.services.alerts import evaluate_signal_alerts
+    try:
+        async with AsyncSessionLocal() as db:
+            raised = await evaluate_signal_alerts(db)
+        logger.info("Watchlist signal alerts after %s: %d raised", reason, raised)
+    except Exception:
+        logger.exception("Watchlist signal evaluation after %s failed", reason)
+
+
 async def _periodic_sec_scan():
     # Sleep before the first run so dev-server reloads don't trigger an
     # immediate full S&P 500 scan; use the /api/sec/scan endpoint to test on demand.
@@ -46,6 +58,7 @@ async def _periodic_sec_scan():
             await scan_insider_transactions(recent_window_since(10))
         except Exception:
             logger.exception("Periodic insider scan failed")
+        await _evaluate_watchlist_signals("insider scan")
 
 
 async def _periodic_podcast_poll():
@@ -99,6 +112,7 @@ async def _periodic_research_refresh():
             logger.info(f"Research data refreshed: {result}")
         except Exception:
             logger.exception("Periodic research refresh failed")
+        await _evaluate_watchlist_signals("research refresh")
 
 
 @asynccontextmanager
@@ -160,6 +174,7 @@ app.include_router(reddit.router, prefix="/api")
 app.include_router(x.router, prefix="/api")
 app.include_router(research.router, prefix="/api")
 app.include_router(insiders.router, prefix="/api")
+app.include_router(alerts.router, prefix="/api")
 
 
 @app.get("/api/health")

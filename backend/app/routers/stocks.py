@@ -36,7 +36,7 @@ from app.services.calls import get_stock_calls, get_stock_call_summary
 from app.services.insiders import get_stock_insider_summary, get_stock_insider_transactions
 from app.config import settings
 from app.services.research import load_rsi, load_day_change, load_mention_sparklines, load_signal_history
-from app.services.narratives import get_stock_narratives
+from app.services.stories import get_stock_stories
 from app.services.signals import get_stock_signals
 from app.services.extraction import condense_company_description, generate_narrative_summary
 
@@ -384,6 +384,21 @@ async def get_stock_mention_history_endpoint(
     return {"ticker": stock.ticker, "range": range, "points": points}
 
 
+@router.get("/{ticker}/stories")
+async def get_stock_stories_endpoint(
+    ticker: str,
+    days: int = Query(30, ge=1, le=365),
+    limit: int = Query(20, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    """The developments being covered about this stock -- each with who broke it,
+    how fast it spread across outlets, and what the stock has done since."""
+    stock = (await db.execute(select(Stock).where(Stock.ticker == ticker.upper()))).scalar_one_or_none()
+    if stock is None:
+        raise HTTPException(status_code=404, detail=f"{ticker.upper()} is not tracked")
+    return {"ticker": stock.ticker, **(await get_stock_stories(db, stock.id, days=days, limit=limit))}
+
+
 @router.get("/{ticker}/profile")
 async def get_stock_profile(ticker: str, db: AsyncSession = Depends(get_db)):
     """Landing-page data for a stock: live price/fundamentals from Yahoo Finance, an
@@ -424,7 +439,6 @@ async def get_stock_profile(ticker: str, db: AsyncSession = Depends(get_db)):
     mention_breakdown = await get_stock_mention_breakdown(db, stock.id)
     self_vs_external_breakdown = await get_stock_self_vs_external_breakdown(db, stock.id)
     call_summary = await get_stock_call_summary(db, stock.id)
-    narratives = await get_stock_narratives(db, stock.id)
     signals = await get_stock_signals(db, stock, mention_breakdown, momentum)
     insiders = await get_stock_insider_summary(db, stock.id)
 
@@ -493,7 +507,6 @@ async def get_stock_profile(ticker: str, db: AsyncSession = Depends(get_db)):
         "self_vs_external_breakdown": self_vs_external_breakdown,
         "narrative_summary": narrative_summary,
         "calls": call_summary,
-        "narratives": narratives,
         "signals": signals,
         "insiders": insiders,
     }

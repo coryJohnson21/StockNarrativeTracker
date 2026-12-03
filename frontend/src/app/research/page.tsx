@@ -17,6 +17,8 @@ const FACTOR_LABELS: Record<FactorIC["factor"], string> = {
   mention_count_7d: "Mentions (7d)",
   share_of_voice: "Share of voice",
   insider_net_90d: "Insider net buying (90d)",
+  score_decay: "Momentum score, recency-decayed (candidate)",
+  sentiment_shift: "Sentiment shift, 7d vs. prior 23d (candidate)",
 };
 
 function pct(v: number | null | undefined, digits = 2): string {

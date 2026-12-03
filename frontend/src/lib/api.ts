@@ -1,4 +1,4 @@
-import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay, FilingFeed, PeriodicForm } from "@/types";
+import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay, FilingFeed, PeriodicForm, StockStories, AlertList, AlertKind, AlertScope, UnreadCounts } from "@/types";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -136,6 +136,10 @@ export async function searchStocks(q: string, limit = 8): Promise<{ stocks: Stoc
 
 export async function getStockProfile(ticker: string): Promise<StockProfile> {
   return apiFetch(`/api/stocks/${ticker}/profile`);
+}
+
+export async function getStockStories(ticker: string, days = 30, limit = 20): Promise<StockStories> {
+  return apiFetch(`/api/stocks/${ticker}/stories?days=${days}&limit=${limit}`);
 }
 
 export type PriceRange = "1mo" | "3mo" | "6mo" | "1y" | "5y";
@@ -456,4 +460,35 @@ export async function getInsiderOverview(params?: {
   if (params?.days) q.set("days", String(params.days));
   if (params?.includeInstitutions === false) q.set("include_institutions", "false");
   return apiFetch(`/api/insiders/overview?${q}`);
+}
+
+// --- Notifications ---
+
+export async function getAlerts(params: {
+  scope?: AlertScope;
+  kind?: AlertKind;
+  unreadOnly?: boolean;
+  limit?: number;
+  before?: string;
+} = {}): Promise<AlertList> {
+  const qs = new URLSearchParams();
+  if (params.scope) qs.set("scope", params.scope);
+  if (params.kind) qs.set("kind", params.kind);
+  if (params.unreadOnly) qs.set("unread_only", "true");
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.before) qs.set("before", params.before);
+  const q = qs.toString();
+  return apiFetch(`/api/alerts${q ? `?${q}` : ""}`);
+}
+
+export async function getUnreadAlertCount(): Promise<UnreadCounts> {
+  return apiFetch("/api/alerts/unread-count");
+}
+
+export async function markAlertRead(id: string): Promise<UnreadCounts> {
+  return apiFetch(`/api/alerts/${id}/read`, { method: "POST" });
+}
+
+export async function markAllAlertsRead(scope: AlertScope = "all"): Promise<UnreadCounts & { marked: number }> {
+  return apiFetch(`/api/alerts/read-all?scope=${scope}`, { method: "POST" });
 }

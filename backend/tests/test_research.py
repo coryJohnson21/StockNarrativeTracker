@@ -217,6 +217,7 @@ def test_summarize_backtest_shape_and_spread():
     assert out["spread_excess_pct"] == pytest.approx(out["buckets"][-1]["mean_excess_pct"] - out["buckets"][0]["mean_excess_pct"])
     assert {f["factor"] for f in out["factor_ic"]} == {
         "score", "avg_sentiment", "mention_count_7d", "share_of_voice", "insider_net_90d",
+        "score_decay", "sentiment_shift",
     }
 
 
@@ -301,3 +302,33 @@ def test_has_openai_reflects_whether_a_key_is_configured():
     assert Settings(openai_api_key="").has_openai is False
     assert Settings(openai_api_key="   ").has_openai is False
     assert Settings(openai_api_key="sk-something").has_openai is True
+
+
+def test_stats_as_of_windows_sentiment_and_sources_to_30_days():
+    series = MentionSeries([
+        _m(1, 40, source="a"), _m(5, 20, source="a"), _m(12, 0, source="b"),
+        _m(45, 90, source="c"), _m(60, 90, source="d"),
+    ])
+    s = series.stats_as_of(D0)
+    assert s.unique_sources == 4
+    assert s.unique_sources_30d == 2
+    assert s.w_sentiment_sum_30d == pytest.approx(60.0)
+    assert s.w_avg_sentiment_30d == pytest.approx(20.0)
+
+
+
+def test_stats_as_of_decays_by_age_and_drops_beyond_lookback():
+    series = MentionSeries([_m(0, 10, source="a"), _m(7, 10, source="a"), _m(90, 10, source="b")])
+    s = series.stats_as_of(D0)
+    # _m stamps at noon; stats are as of end of day, so ages are 0.5 and 7.5 days.
+    w0, w7 = 0.5 ** (0.5 / 7), 0.5 ** (7.5 / 7)
+    assert s.d_weight == pytest.approx(w0 + w7)      # day-90 mention is past the lookback
+    assert s.d_sentiment_sum == pytest.approx(10 * (w0 + w7))
+    assert s.d_sources == pytest.approx(w0)          # source a counts once, by its latest mention
+
+
+def test_stats_as_of_fills_7d_sentiment_for_shift():
+    series = MentionSeries([_m(1, 60, source="a"), _m(15, -20, source="b")])
+    s = series.stats_as_of(D0)
+    assert s.w_sentiment_sum_7d == pytest.approx(60.0)
+    assert s.sentiment_shift > 0

@@ -5,6 +5,10 @@ import pytest
 from app.services.momentum import (
     MEDIA_CHANNEL_SOURCE_TYPES,
     MentionStats,
+    _DecayUniverse,
+    _Universe,
+    decay_factor,
+    sentiment_shift,
     REDDIT_SENTIMENT_WEIGHT,
     WATCHLIST_BASKETS,
     empty_basket_breakdown,
@@ -310,3 +314,71 @@ def test_source_mix_drops_reddit_mentions():
     ]
     mix = asyncio.run(load_source_mix(_FakeDB(rows), ["s1", "s2"]))
     assert mix == {"s1": {"filings": 2, "media": 3}}
+
+
+# --- 30-day windowing of sentiment and diversity ------------------------------
+
+
+def test_score_ignores_sentiment_and_sources_older_than_30_days():
+    """Two stocks with identical last-30-day activity score the same, no matter how
+    glowing or broad-based one of them was before that."""
+    recent = dict(w_recent_7d=2.0, w_recent_30d=4.0, w_prior_23d=2.0,
+                  w_sentiment_sum_30d=-160.0, unique_sources_30d=1)
+    fresh = MentionStats(w_total=4.0, w_sentiment_sum=-160.0, unique_sources=1, **recent)
+    # Same recent window, plus a long bullish history from many sources.
+    veteran = MentionStats(w_total=104.0, w_sentiment_sum=-160.0 + 100 * 90.0, unique_sources=12, **recent)
+    universe = _Universe([fresh, veteran])
+    assert universe.score(fresh) == universe.score(veteran)
+
+
+def test_market_avg_sentiment_uses_30_day_window():
+    a = MentionStats(w_total=100.0, w_sentiment_sum=5000.0, w_recent_30d=2.0, w_sentiment_sum_30d=20.0)
+    b = MentionStats(w_total=2.0, w_sentiment_sum=-40.0, w_recent_30d=2.0, w_sentiment_sum_30d=-40.0)
+    assert _Universe([a, b]).market_avg_sentiment == pytest.approx(-5.0)
+
+
+def test_weighted_avg_sentiment_30d_handles_zero_weight():
+    assert MentionStats().w_avg_sentiment_30d == 0.0
+    assert MentionStats(w_recent_30d=2.0, w_sentiment_sum_30d=60.0).w_avg_sentiment_30d == 30.0
+
+
+# --- research candidates: recency decay and sentiment shift ---------------------
+
+
+def test_decay_factor_halves_every_half_life():
+    assert decay_factor(0) == 1.0
+    assert decay_factor(7) == pytest.approx(0.5)
+    assert decay_factor(14) == pytest.approx(0.25)
+    assert decay_factor(-1) == 1.0  # clock skew never boosts a mention
+
+
+def test_sentiment_shift_is_none_without_both_windows():
+    assert sentiment_shift(50.0, 1.0, 0.0, 0.0) is None
+    assert sentiment_shift(0.0, 0.0, 50.0, 1.0) is None
+
+
+def test_sentiment_shift_sign_and_shrinkage():
+    # +60 this week vs. 0 before: positive, shrunk well below 60 on thin data,
+    # and closer to 60 as both windows fill up.
+    thin = sentiment_shift(60.0, 1.0, 0.0, 1.0)
+    thick = sentiment_shift(60.0 * 50, 50.0, 0.0, 50.0)
+    assert 0 < thin < thick < 60
+    assert sentiment_shift(0.0, 5.0, 300.0, 5.0) < 0
+
+
+def test_mention_stats_sentiment_shift_splits_30d_into_7d_and_prior():
+    s = MentionStats(w_recent_7d=10.0, w_prior_23d=10.0, w_sentiment_sum_7d=-200.0, w_sentiment_sum_30d=300.0)
+    # 7d avg -20, prior avg (300 - -200)/10 = +50 -> shift is -70 before shrinkage.
+    assert s.sentiment_shift == pytest.approx(sentiment_shift(-200.0, 10.0, 500.0, 10.0))
+    assert s.sentiment_shift < 0
+
+
+def test_decay_universe_scores_decayed_view_not_30d_window():
+    # Identical 30-day windows, but b's attention is more recent -> higher decayed
+    # share, so the decay score separates them while the windowed score can't.
+    common = dict(w_recent_7d=1.0, w_prior_23d=1.0, w_recent_30d=2.0, w_sentiment_sum_30d=0.0, unique_sources_30d=2)
+    a = MentionStats(d_weight=0.5, d_sentiment_sum=0.0, d_sources=0.5, **common)
+    b = MentionStats(d_weight=1.5, d_sentiment_sum=0.0, d_sources=1.5, **common)
+    assert _Universe([a, b]).score(a) == _Universe([a, b]).score(b)
+    du = _DecayUniverse([a, b])
+    assert du.score(b) > du.score(a)
