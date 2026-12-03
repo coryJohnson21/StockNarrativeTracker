@@ -13,6 +13,7 @@ from app.services.momentum import (
     get_top_stocks_for_theme,
     get_theme_momentum_extras,
     sentiment_to_label,
+    scored_source_filter,
     FILING_SOURCE_TYPES,
 )
 from app.services.extraction import generate_theme_description, generate_theme_impact_analysis
@@ -29,7 +30,7 @@ async def get_trending_themes(
     category: Optional[Literal["filing", "media"]] = Query(
         None, description="Filter to 'filing' (10-K/10-Q/8-K/earnings calls) or 'media' (YouTube, transcripts, etc.)"
     ),
-    channel: Optional[Literal["youtube", "podcast", "news", "reddit", "x"]] = Query(
+    channel: Optional[Literal["youtube", "podcast", "news", "x"]] = Query(
         None, description="Filter to a specific media channel within the 'media' category"
     ),
     db: AsyncSession = Depends(get_db),
@@ -169,7 +170,7 @@ async def get_theme_mentions(
     q = (
         select(ThemeMention, Source)
         .join(Source, ThemeMention.source_id == Source.id)
-        .where(ThemeMention.theme_id == theme.id)
+        .where(ThemeMention.theme_id == theme.id, scored_source_filter())
         .order_by(_desc(ThemeMention.mentioned_at))
         .limit(limit)
     )

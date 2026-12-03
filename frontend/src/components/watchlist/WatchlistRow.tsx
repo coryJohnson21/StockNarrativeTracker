@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { X, Youtube, Newspaper, MessagesSquare, Landmark, AlertTriangle } from "lucide-react";
+import { X, Youtube, Newspaper, Landmark, AlertTriangle } from "lucide-react";
 import type { WatchlistItem, BasketBreakdown, WatchlistRange } from "@/types";
 import { stageColor, stageLabel, stageDirection, isStage } from "@/lib/stages";
 import { formatPrice, formatLargeNumber } from "@/lib/utils";
@@ -10,13 +10,12 @@ import { formatPrice, formatLargeNumber } from "@/lib/utils";
  *  by the header so the two can never drift apart, same contract as the /stocks
  *  list. Baskets get one shared column so they read as a single strip per row
  *  rather than four floating tiles. */
-export const WATCH_ROW_GRID = "minmax(0,1fr) 360px 96px 70px 64px 32px";
+export const WATCH_ROW_GRID = "minmax(0,1fr) 270px 96px 70px 64px 32px";
 export const WATCH_COL1_GRID = "132px 112px minmax(0,1fr)";
 
 const BASKETS: { key: keyof WatchlistItem["baskets"]; label: string; icon: typeof Youtube }[] = [
   { key: "youtube", label: "YouTube", icon: Youtube },
   { key: "news", label: "News", icon: Newspaper },
-  { key: "reddit", label: "Reddit", icon: MessagesSquare },
   { key: "filing", label: "Filings", icon: Landmark },
 ];
 
@@ -193,8 +192,8 @@ export function WatchlistRow({
         </div>
       </div>
 
-      {/* The four baskets as one aligned strip -- the reason this page exists. */}
-      <div className="grid grid-cols-4 gap-2.5 min-w-0">
+      {/* The three baskets as one aligned strip -- the reason this page exists. */}
+      <div className="grid grid-cols-3 gap-2.5 min-w-0">
         {BASKETS.map(({ key, label, icon }) => (
           <Basket
             key={key}

@@ -26,12 +26,12 @@ const RANGES: { key: WatchlistRange; label: string }[] = [
   { key: "all", label: "ALL" },
 ];
 
-/** Total mentions across all four baskets in the current window. */
+/** Total mentions across all three baskets in the current window. */
 function totalMentions(item: WatchlistItem): number {
   return Object.values(item.baskets).reduce((sum, b) => sum + b.mention_count, 0);
 }
 
-/** Net change across all four baskets -- what "biggest mover" sorts on. */
+/** Net change across all three baskets -- what "biggest mover" sorts on. */
 function totalDelta(item: WatchlistItem): number {
   return Object.values(item.baskets).reduce((sum, b) => sum + b.mention_delta, 0);
 }

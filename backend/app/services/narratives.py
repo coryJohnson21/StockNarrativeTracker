@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import StockMention, Source
 from app.services.embeddings import generate_embeddings
+from app.services.momentum import scored_source_filter
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +75,15 @@ async def prior_max_similarity(
     mention of the same stock in the preceding lookback window."""
     since = mentioned_at - timedelta(days=NOVELTY_LOOKBACK_DAYS)
     row = await db.execute(
-        select(func.max(1 - StockMention.embedding.cosine_distance(list(embedding)))).where(
+        select(func.max(1 - StockMention.embedding.cosine_distance(list(embedding))))
+        .join(Source, StockMention.source_id == Source.id)
+        .where(
             StockMention.stock_id == stock_id,
             StockMention.source_id != source_id,
             StockMention.embedding.isnot(None),
             StockMention.mentioned_at >= since,
             StockMention.mentioned_at < mentioned_at,
+            scored_source_filter(),
         )
     )
     value = row.scalar()
@@ -156,7 +160,7 @@ async def get_stock_narratives(
         await db.execute(
             select(StockMention, Source.title, Source.channel, Source.type)
             .join(Source, StockMention.source_id == Source.id)
-            .where(StockMention.stock_id == stock_id, StockMention.mentioned_at >= since)
+            .where(StockMention.stock_id == stock_id, StockMention.mentioned_at >= since, scored_source_filter())
             .order_by(StockMention.mentioned_at)
         )
     ).all()
