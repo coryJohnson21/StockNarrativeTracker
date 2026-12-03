@@ -162,3 +162,34 @@ def test_price_reaction_without_benchmark():
     r = price_reaction(stock, None, date(2026, 11, 2))
     assert r["since_pct"] == pytest.approx(10.0)
     assert r["since_excess_pct"] is None
+
+
+# --- Reddit is excluded from metrics, stories included ----------------------------
+
+
+class _RecordingDB:
+    def __init__(self):
+        self.statements = []
+
+    async def execute(self, stmt):
+        self.statements.append(stmt)
+
+        class _R:
+            def all(self):
+                return []
+
+        return _R()
+
+    async def commit(self):
+        pass
+
+
+def test_assign_mentions_skips_excluded_sources():
+    import asyncio
+    import uuid
+    from app.services.stories import assign_mentions
+
+    db = _RecordingDB()
+    assert asyncio.run(assign_mentions(db, [uuid.UUID(int=1)], use_model=False)) == set()
+    sql = str(db.statements[0].compile(compile_kwargs={"literal_binds": True})).lower()
+    assert "not in" in sql and "'reddit'" in sql

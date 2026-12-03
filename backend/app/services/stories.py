@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.models import Source, Stock, StockMention, StockMomentum, Story
 from app.services.extraction import _create_with_retry
+from app.services.momentum import scored_source_filter
 from app.services.narratives import cosine_similarity
 from app.services.research import BENCHMARK_TICKER, PriceSeries, load_price_series
 
@@ -286,7 +287,7 @@ async def review_story(db: AsyncSession, story: Story) -> None:
         await db.execute(
             select(StockMention.context, Source.channel, Source.type)
             .join(Source, StockMention.source_id == Source.id)
-            .where(StockMention.story_id == story.id, StockMention.context.isnot(None))
+            .where(StockMention.story_id == story.id, StockMention.context.isnot(None), scored_source_filter())
             .order_by(StockMention.mentioned_at)
             .limit(8)
         )
@@ -388,6 +389,7 @@ async def assign_mentions(db: AsyncSession, mention_ids: list, use_model: bool =
                 StockMention.id.in_(mention_ids),
                 StockMention.embedding.isnot(None),
                 StockMention.story_id.is_(None),
+                scored_source_filter(),
             )
             .order_by(StockMention.mentioned_at)
         )
@@ -430,7 +432,7 @@ async def load_story_cards(db: AsyncSession, story_ids: list, member_limit: int 
                 Source.url,
             )
             .join(Source, StockMention.source_id == Source.id)
-            .where(StockMention.story_id.in_(story_ids))
+            .where(StockMention.story_id.in_(story_ids), scored_source_filter())
             .order_by(StockMention.mentioned_at)
         )
     ).all()
@@ -499,12 +501,17 @@ async def get_stock_stories(db: AsyncSession, stock_id, days: int = 30, limit: i
     in_window = (StockMention.stock_id == stock_id, StockMention.mentioned_at >= since)
 
     mention_count, assigned = (
-        await db.execute(select(func.count(StockMention.id), func.count(StockMention.story_id)).where(*in_window))
+        await db.execute(
+            select(func.count(StockMention.id), func.count(StockMention.story_id))
+            .join(Source, StockMention.source_id == Source.id)
+            .where(*in_window, scored_source_filter())
+        )
     ).one()
     ranked = (
         await db.execute(
             select(StockMention.story_id, func.count(StockMention.id).label("n"), func.max(StockMention.mentioned_at).label("last"))
-            .where(*in_window, StockMention.story_id.isnot(None))
+            .join(Source, StockMention.source_id == Source.id)
+            .where(*in_window, StockMention.story_id.isnot(None), scored_source_filter())
             .group_by(StockMention.story_id)
             .order_by(desc("n"), desc("last"))
         )

@@ -8,7 +8,6 @@ export const CHANNELS: { key: MediaChannel | "all"; label: string }[] = [
   { key: "youtube", label: "YouTube" },
   { key: "podcast", label: "Podcasts" },
   { key: "news", label: "News" },
-  { key: "reddit", label: "Reddit" },
   { key: "x", label: "X" },
 ];
 

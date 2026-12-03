@@ -6,7 +6,7 @@ import { MurmurMark } from "@/components/brand/MurmurMark";
 export const metadata: Metadata = {
   title: "Murmur — Narrative intelligence for the market",
   description:
-    "Murmur reads earnings calls, SEC filings, financial media and Reddit, then tells you which stocks the market is starting to talk about — and why.",
+    "Murmur reads earnings calls, SEC filings and financial media, then tells you which stocks the market is starting to talk about — and why.",
 };
 
 /** Figures quoted on the page. Hard-coded rather than fetched: this is a public
@@ -35,7 +35,7 @@ const SOURCES = [
   { label: "Earnings calls", detail: "Transcripts, parsed" },
   { label: "Financial media", detail: "CNBC, Bloomberg, YouTube" },
   { label: "Podcasts", detail: "Transcribed on ingest" },
-  { label: "Reddit", detail: "r/stocks, r/wallstreetbets" },
+  { label: "X", detail: "Tracked accounts and searches" },
   { label: "News", detail: "Wires and trade press" },
 ];
 
@@ -184,7 +184,7 @@ export default function LandingPage() {
               The market talks before it moves.
             </h1>
             <p className="mt-5 max-w-[46ch] text-[15px] leading-[1.6] text-[#a9a7a3]">
-              Murmur reads earnings calls, SEC filings, financial media and Reddit — then
+              Murmur reads earnings calls, SEC filings and financial media — then
               tells you which stocks are being talked about, what themes are driving the
               conversation, and whether the story is building or fading.
             </p>
@@ -251,7 +251,7 @@ export default function LandingPage() {
               {
                 n: "01",
                 h: "Ingest",
-                p: "Filings, earnings transcripts, YouTube, podcasts, news and Reddit come in continuously. Audio is transcribed on arrival.",
+                p: "Filings, earnings transcripts, YouTube, podcasts, news and X come in continuously. Audio is transcribed on arrival.",
               },
               {
                 n: "02",

@@ -23,6 +23,7 @@ from app.services import market_data
 from app.services.momentum import (
     MentionStats, _Universe, _DecayUniverse, SELF_MENTION_WEIGHT, sentiment_to_label,
     source_type_weight, decay_factor, RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS, DECAY_LOOKBACK_DAYS,
+    is_excluded_source_type, scored_source_filter,
 )
 
 logger = logging.getLogger(__name__)
@@ -165,6 +166,12 @@ async def rebuild_momentum_snapshots(
             .where(StockMention.mentioned_at.isnot(None))
         )
     ).all()
+    if not rows:
+        return {"days": 0, "rows": 0}
+
+    # Excluded channels (Reddit) are filtered here rather than in SQL because the
+    # join is an outer join: mentions whose source row is gone still count.
+    rows = [r for r in rows if not is_excluded_source_type(r.source_type)]
     if not rows:
         return {"days": 0, "rows": 0}
 
@@ -514,9 +521,11 @@ async def load_mention_sparklines(db: AsyncSession, stock_ids: list, days: int =
     rows = (
         await db.execute(
             select(day_col, StockMention.stock_id, func.count())
+            .join(Source, StockMention.source_id == Source.id)
             .where(
                 StockMention.stock_id.in_(stock_ids),
                 StockMention.mentioned_at >= datetime.combine(start, time.min),
+                scored_source_filter(),
             )
             .group_by(day_col, StockMention.stock_id)
         )

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import Source, Stock, StockMention, StockMomentum
 from app.services.insiders import get_stock_insider_summary
-from app.services.momentum import FILING_SOURCE_TYPES
+from app.services.momentum import FILING_SOURCE_TYPES, scored_source_filter
 from app.services.research import load_price_series
 
 MIN_MENTIONS = 2
@@ -176,9 +176,12 @@ def insider_vs_narrative_signal(
 async def _sentiment_window(db: AsyncSession, stock_id, start: datetime, end: datetime) -> tuple[Optional[float], int]:
     row = (
         await db.execute(
-            select(func.avg(StockMention.sentiment_score), func.count(StockMention.id)).where(
+            select(func.avg(StockMention.sentiment_score), func.count(StockMention.id))
+            .join(Source, StockMention.source_id == Source.id)
+            .where(
                 StockMention.stock_id == stock_id,
                 and_(StockMention.mentioned_at >= start, StockMention.mentioned_at < end),
+                scored_source_filter(),
             )
         )
     ).one()

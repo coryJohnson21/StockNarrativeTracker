@@ -10,8 +10,8 @@ from typing import Optional
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.models import Stock, Theme, ThemeMention
-from app.services.momentum import get_top_stocks_for_theme
+from app.models.models import Source, Stock, Theme, ThemeMention
+from app.services.momentum import get_top_stocks_for_theme, scored_source_filter
 from app.services.research import PriceSeries, load_price_series, spearman
 
 DEFAULT_WINDOW_DAYS = 90
@@ -127,7 +127,8 @@ async def _theme_daily_narrative(db: AsyncSession, theme_id, since: datetime) ->
     rows = (
         await db.execute(
             select(bucket.label("day"), func.count(ThemeMention.id), func.avg(ThemeMention.sentiment_score))
-            .where(ThemeMention.theme_id == theme_id, ThemeMention.mentioned_at >= since)
+            .join(Source, ThemeMention.source_id == Source.id)
+            .where(ThemeMention.theme_id == theme_id, ThemeMention.mentioned_at >= since, scored_source_filter())
             .group_by(bucket)
             .order_by(bucket)
         )

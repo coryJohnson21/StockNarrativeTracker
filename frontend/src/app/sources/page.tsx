@@ -11,7 +11,6 @@ import type { SourceExtractions } from "@/lib/api";
 import { timeAgo, formatDuration } from "@/lib/utils";
 import type { Source } from "@/types";
 import { PodcastFeedsTab } from "@/components/PodcastFeedsTab";
-import { RedditFeedsTab } from "@/components/RedditFeedsTab";
 import { ExtractionDetailGrid } from "@/components/ExtractionDetailGrid";
 
 const statusVariant: Record<string, "default" | "secondary" | "bullish" | "bearish" | "neutral"> = {
@@ -22,7 +21,7 @@ const statusVariant: Record<string, "default" | "secondary" | "bullish" | "beari
 };
 
 function hasExtractionPanel(type: string) {
-  return ["podcast", "news", "reddit", "youtube", "10-K", "10-Q", "8-K"].includes(type);
+  return ["podcast", "news", "youtube", "10-K", "10-Q", "8-K"].includes(type);
 }
 
 function ExtractionPanel({ sourceId }: { sourceId: string }) {
@@ -244,7 +243,6 @@ export default function SourcesPage() {
         <TabsList>
           <TabsTrigger value="sources">All Sources</TabsTrigger>
           <TabsTrigger value="podcasts">Podcast Feeds</TabsTrigger>
-          <TabsTrigger value="reddit">Reddit Feeds</TabsTrigger>
         </TabsList>
 
         <TabsContent value="sources" className="mt-4">
@@ -258,17 +256,6 @@ export default function SourcesPage() {
             </CardHeader>
             <CardContent>
               <PodcastFeedsTab />
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="reddit" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Reddit Feeds</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <RedditFeedsTab />
             </CardContent>
           </Card>
         </TabsContent>

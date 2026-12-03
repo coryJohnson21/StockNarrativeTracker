@@ -27,6 +27,7 @@ from app.services.momentum import (
     load_stock_summaries,
     load_source_mix,
     sentiment_to_label,
+    scored_source_filter,
     FILING_SOURCE_TYPES,
     MEDIA_CHANNEL_SOURCE_TYPES,
 )
@@ -79,7 +80,7 @@ async def get_trending_stocks(
     category: Optional[Literal["filing", "media"]] = Query(
         None, description="Filter to 'filing' (10-K/10-Q/8-K/earnings calls) or 'media' (YouTube, transcripts, etc.)"
     ),
-    channel: Optional[Literal["youtube", "podcast", "news", "reddit", "x"]] = Query(
+    channel: Optional[Literal["youtube", "podcast", "news", "x"]] = Query(
         None, description="Filter to a specific media channel within the 'media' category"
     ),
     db: AsyncSession = Depends(get_db),
@@ -241,7 +242,7 @@ async def get_stock_mentions(
     q = (
         select(StockMention, Source)
         .join(Source, StockMention.source_id == Source.id)
-        .where(StockMention.stock_id == stock.id)
+        .where(StockMention.stock_id == stock.id, scored_source_filter())
         .order_by(_desc(StockMention.mentioned_at))
         .limit(limit)
     )

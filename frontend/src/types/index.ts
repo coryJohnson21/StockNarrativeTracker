@@ -58,7 +58,7 @@ export interface StockTrending {
    *  when one exists, otherwise a real extracted mention. Null when neither. */
   summary?: string | null;
   /** Mentions split into the buckets the source-mix bar shows. */
-  source_mix?: { filings: number; media: number; reddit: number } | null;
+  source_mix?: { filings: number; media: number } | null;
   /** First seen in the last 24h. */
   is_new?: boolean;
   computed_at: string;
@@ -491,7 +491,6 @@ export interface WatchlistItem {
   baskets: {
     youtube: BasketBreakdown;
     news: BasketBreakdown;
-    reddit: BasketBreakdown;
     filing: BasketBreakdown;
   };
   /** Narrative stage and market context, mirroring StockTrending so the

@@ -6,6 +6,7 @@ from typing import Optional
 from app.database import get_db
 from app.models.models import Source, Transcript, StockMention, ThemeMention, Stock, Theme
 from app.schemas.schemas import SourceResponse, SourceListResponse
+from app.services.momentum import scored_source_filter
 from sqlalchemy.orm import selectinload
 
 router = APIRouter(prefix="/sources", tags=["sources"])
@@ -18,11 +19,12 @@ async def list_sources(
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    q = select(Source).order_by(desc(Source.created_at))
+    # Excluded channels (Reddit) are still ingested but not listed in the app.
+    q = select(Source).where(scored_source_filter()).order_by(desc(Source.created_at))
     if status:
         q = q.where(Source.status == status)
 
-    count_q = select(func.count()).select_from(Source)
+    count_q = select(func.count()).select_from(Source).where(scored_source_filter())
     if status:
         count_q = count_q.where(Source.status == status)
 

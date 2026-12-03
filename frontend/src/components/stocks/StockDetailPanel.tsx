@@ -19,7 +19,6 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 const MIX_ROWS = [
   { key: "filings", label: "Filings" },
   { key: "media", label: "Media" },
-  { key: "reddit", label: "Reddit" },
 ] as const;
 
 export function StockDetailPanel({ stock }: { stock: StockTrending }) {
@@ -65,7 +64,7 @@ export function StockDetailPanel({ stock }: { stock: StockTrending }) {
   }
 
   const mix = stock.source_mix;
-  const mixTotal = mix ? mix.filings + mix.media + mix.reddit : 0;
+  const mixTotal = mix ? mix.filings + mix.media : 0;
 
   return (
     <div className="sticky top-11 max-h-[calc(100vh-2.75rem)] overflow-y-auto px-5 py-5 space-y-6">

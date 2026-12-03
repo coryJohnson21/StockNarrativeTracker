@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import AlertEvent, Source, Stock, StockMention, StockMomentum, Story, WatchlistItem
+from app.services.momentum import scored_source_filter
 from app.services.stories import (
     SPREAD_CHANNELS,
     assign_mentions,
@@ -139,7 +140,7 @@ async def evaluate_story_alerts(
             await db.execute(
                 select(StockMention.mentioned_at, Source.channel, Source.type, StockMention.sentiment_score)
                 .join(Source, StockMention.source_id == Source.id)
-                .where(StockMention.story_id == story_id)
+                .where(StockMention.story_id == story_id, scored_source_filter())
                 .order_by(StockMention.mentioned_at)
             )
         ).all()

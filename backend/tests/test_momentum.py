@@ -1,12 +1,20 @@
+import asyncio
+
 import pytest
 
 from app.services.momentum import (
+    MEDIA_CHANNEL_SOURCE_TYPES,
     MentionStats,
     _DecayUniverse,
     _Universe,
     decay_factor,
     sentiment_shift,
     REDDIT_SENTIMENT_WEIGHT,
+    WATCHLIST_BASKETS,
+    empty_basket_breakdown,
+    is_excluded_source_type,
+    load_source_mix,
+    scored_source_filter,
     _compute_score,
     confidence_label,
     growth_component,
@@ -242,6 +250,70 @@ def test_reddit_sentiment_moves_score_less_than_news_sentiment():
         )
 
     assert score(REDDIT_SENTIMENT_WEIGHT) < score(1.0)
+
+
+# --- excluded channels (Reddit removed from the product) ------------------------
+
+
+@pytest.mark.parametrize(
+    "source_type, excluded",
+    [
+        ("reddit", True),
+        ("Reddit", True),
+        ("wallstreetbets", True),
+        ("r/wallstreetbets", True),
+        ("r/stocks", True),
+        ("news", False),
+        ("x", False),
+        ("10-K", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_is_excluded_source_type(source_type, excluded):
+    assert is_excluded_source_type(source_type) is excluded
+
+
+def test_reddit_is_not_a_watchlist_basket_or_trending_channel():
+    assert "reddit" not in WATCHLIST_BASKETS
+    assert "reddit" not in MEDIA_CHANNEL_SOURCE_TYPES
+    assert "reddit" not in empty_basket_breakdown()
+
+
+def test_scored_source_filter_excludes_every_reddit_type():
+    sql = str(scored_source_filter().compile(compile_kwargs={"literal_binds": True})).lower()
+    assert "not in" in sql
+    for t in ("reddit", "wallstreetbets", "r/wallstreetbets", "r/stocks"):
+        assert f"'{t}'" in sql
+    # Untyped sources must survive the filter rather than NULL out of it.
+    assert "coalesce" in sql
+
+
+class _Rows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def all(self):
+        return self._rows
+
+
+class _FakeDB:
+    def __init__(self, rows):
+        self._rows = rows
+
+    async def execute(self, _q):
+        return _Rows(self._rows)
+
+
+def test_source_mix_drops_reddit_mentions():
+    rows = [
+        ("s1", "reddit", 7),
+        ("s1", "news", 3),
+        ("s1", "10-K", 2),
+        ("s2", "r/stocks", 4),
+    ]
+    mix = asyncio.run(load_source_mix(_FakeDB(rows), ["s1", "s2"]))
+    assert mix == {"s1": {"filings": 2, "media": 3}}
 
 
 # --- 30-day windowing of sentiment and diversity ------------------------------

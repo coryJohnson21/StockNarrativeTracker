@@ -21,17 +21,37 @@ FILING_SOURCE_TYPES = ("10-K", "10-Q", "8-K", "earnings_call")
 # Watchlist media baskets — finer-grained than the filing/media split above, used to
 # show where a watched ticker's narrative is actually coming from. Source.type values
 # are tagged at ingestion time (YouTube tab -> "youtube", Paste Transcript tab lets the
-# user pick "news" or "reddit", SEC Filings tab -> 10-K/10-Q/8-K).
+# user pick "news" or "reddit", SEC Filings tab -> 10-K/10-Q/8-K). Reddit types are
+# still recognised here but excluded from every metric; see EXCLUDED_SOURCE_TYPES.
 YOUTUBE_SOURCE_TYPES = ("youtube",)
 PODCAST_SOURCE_TYPES = ("podcast",)
 NEWS_SOURCE_TYPES = ("news", "cnbc", "bloomberg")
 REDDIT_SOURCE_TYPES = ("reddit", "wallstreetbets", "r/wallstreetbets", "r/stocks")
 TWITTER_SOURCE_TYPES = ("twitter", "x")
 
+# Channels that are still ingested (the pollers, feeds and /api/reddit endpoints keep
+# working) but are kept out of every metric and every mention-derived view: momentum
+# score and label, trending lists, breakdowns, watchlist baskets, source mix,
+# sparklines, signals and snapshots. Reddit was pulled from the product on
+# 2026-12-02; delete it from this set to bring it back.
+EXCLUDED_SOURCE_TYPES: frozenset[str] = frozenset(t.lower() for t in REDDIT_SOURCE_TYPES)
+
+
+def is_excluded_source_type(source_type: Optional[str]) -> bool:
+    """True when a Source.type is ingested but must not count toward anything shown."""
+    return bool(source_type) and source_type.lower() in EXCLUDED_SOURCE_TYPES
+
+
+def scored_source_filter():
+    """SQL filter keeping only sources that count toward metrics. Matches
+    case-insensitively and keeps untyped sources. Every query using it must join
+    Source."""
+    return func.lower(func.coalesce(Source.type, "")).notin_(EXCLUDED_SOURCE_TYPES)
+
+
 WATCHLIST_BASKETS = {
     "youtube": YOUTUBE_SOURCE_TYPES,
     "news": NEWS_SOURCE_TYPES,
-    "reddit": REDDIT_SOURCE_TYPES,
     "filing": FILING_SOURCE_TYPES,
 }
 
@@ -40,7 +60,6 @@ MEDIA_CHANNEL_SOURCE_TYPES: dict[str, tuple[str, ...]] = {
     "youtube": YOUTUBE_SOURCE_TYPES,
     "podcast": PODCAST_SOURCE_TYPES,
     "news": NEWS_SOURCE_TYPES,
-    "reddit": REDDIT_SOURCE_TYPES,
     "x": TWITTER_SOURCE_TYPES,
 }
 
@@ -381,6 +400,7 @@ async def _refresh_momentum(
         await db.execute(
             select(mention_fk_col.label("parent_id"), *_stats_columns(mention_model, now))
             .join(Source, mention_model.source_id == Source.id)
+            .where(scored_source_filter())
             .group_by(mention_fk_col)
         )
     ).all()
@@ -455,7 +475,7 @@ async def _trending_by_type_filter(
         select(parent_model, *_stats_columns(mention_model, now))
         .join(mention_model, mention_fk_col == parent_id_col)
         .join(Source, mention_model.source_id == Source.id)
-        .where(type_filter)
+        .where(type_filter, scored_source_filter())
         .group_by(parent_id_col)
     )
     if extra_filter is not None:
@@ -554,7 +574,7 @@ async def get_stock_mention_breakdown(db: AsyncSession, stock_id) -> dict:
                 func.count(distinct(StockMention.source_id)).label("unique_sources"),
             )
             .join(Source, StockMention.source_id == Source.id)
-            .where(StockMention.stock_id == stock_id, type_filter)
+            .where(StockMention.stock_id == stock_id, type_filter, scored_source_filter())
         )
         row = (await db.execute(q)).one()
         breakdown[category] = {
@@ -578,7 +598,12 @@ async def get_stock_self_vs_external_breakdown(db: AsyncSession, stock_id) -> di
                 func.avg(StockMention.sentiment_score).label("avg_sentiment"),
                 func.count(distinct(StockMention.source_id)).label("unique_sources"),
             )
-            .where(StockMention.stock_id == stock_id, StockMention.is_self_mention.is_(is_self))
+            .join(Source, StockMention.source_id == Source.id)
+            .where(
+                StockMention.stock_id == stock_id,
+                StockMention.is_self_mention.is_(is_self),
+                scored_source_filter(),
+            )
         )
         row = (await db.execute(q)).one()
         breakdown[key] = {
@@ -736,7 +761,8 @@ async def get_stock_mention_history(db: AsyncSession, stock_id, range_: str = "6
             func.count(StockMention.id).label("mention_count"),
             func.avg(StockMention.sentiment_score).label("avg_sentiment"),
         )
-        .where(StockMention.stock_id == stock_id, StockMention.mentioned_at >= cutoff)
+        .join(Source, StockMention.source_id == Source.id)
+        .where(StockMention.stock_id == stock_id, StockMention.mentioned_at >= cutoff, scored_source_filter())
         .group_by(bucket)
         .order_by(bucket)
     )
@@ -768,7 +794,7 @@ async def get_theme_mention_breakdown(db: AsyncSession, theme_id) -> dict:
                 func.count(distinct(ThemeMention.source_id)).label("unique_sources"),
             )
             .join(Source, ThemeMention.source_id == Source.id)
-            .where(ThemeMention.theme_id == theme_id, type_filter)
+            .where(ThemeMention.theme_id == theme_id, type_filter, scored_source_filter())
         )
         row = (await db.execute(q)).one()
         breakdown[category] = {
@@ -790,7 +816,10 @@ async def get_stock_mention_contexts(db: AsyncSession, stock_id, category: str, 
     q = (
         select(StockMention.context)
         .join(Source, StockMention.source_id == Source.id)
-        .where(StockMention.stock_id == stock_id, type_filter, StockMention.context.isnot(None))
+        .where(
+            StockMention.stock_id == stock_id, type_filter, scored_source_filter(),
+            StockMention.context.isnot(None),
+        )
         .order_by(desc(StockMention.mentioned_at))
         .limit(limit)
     )
@@ -808,7 +837,8 @@ async def get_top_stocks_for_theme(db: AsyncSession, theme_id, limit: int = 8) -
         )
         .join(StockMention, StockMention.stock_id == Stock.id)
         .join(ThemeMention, ThemeMention.source_id == StockMention.source_id)
-        .where(ThemeMention.theme_id == theme_id)
+        .join(Source, Source.id == StockMention.source_id)
+        .where(ThemeMention.theme_id == theme_id, scored_source_filter())
         .group_by(Stock.id)
         .order_by(desc("co_mentions"))
         .limit(limit)
@@ -903,9 +933,6 @@ async def get_theme_momentum_extras(db: AsyncSession, theme_ids: list) -> dict:
 # than per row: the list renders 100 stocks, so anything per-row would be 100
 # round trips.
 
-# Reddit is its own bucket in the UI's source mix, so it must not also fall into
-# "media" -- these three sets are treated as mutually exclusive below.
-_MIX_REDDIT = set(REDDIT_SOURCE_TYPES)
 _MIX_FILING = set(FILING_SOURCE_TYPES)
 
 
@@ -927,7 +954,8 @@ async def load_stock_themes(db: AsyncSession, stock_ids: list, per_stock: int = 
         )
         .join(ThemeMention, ThemeMention.source_id == StockMention.source_id)
         .join(Theme, Theme.id == ThemeMention.theme_id)
-        .where(StockMention.stock_id.in_(stock_ids))
+        .join(Source, Source.id == StockMention.source_id)
+        .where(StockMention.stock_id.in_(stock_ids), scored_source_filter())
         .group_by(StockMention.stock_id, Theme.name)
         .order_by(StockMention.stock_id, desc("co"))
     )
@@ -969,8 +997,10 @@ async def load_stock_summaries(db: AsyncSession, stock_ids: list) -> dict:
             )
             .label("rn"),
         )
+        .join(Source, Source.id == StockMention.source_id)
         .where(
             StockMention.stock_id.in_(stock_ids),
+            scored_source_filter(),
             StockMention.context.isnot(None),
             StockMention.context != "",
             # A company's own press release describing itself is not an outside
@@ -985,11 +1015,10 @@ async def load_stock_summaries(db: AsyncSession, stock_ids: list) -> dict:
 
 
 async def load_source_mix(db: AsyncSession, stock_ids: list) -> dict:
-    """Mention counts split into filings / media / reddit, keyed by stock id.
+    """Mention counts split into filings / media, keyed by stock id.
 
-    Buckets are exclusive and cover everything: reddit is checked before media so
-    a reddit post is not counted twice, and any source type that is neither a
-    filing nor reddit counts as media."""
+    Excluded channels (Reddit) are dropped entirely; everything else that is not a
+    filing counts as media."""
     if not stock_ids:
         return {}
 
@@ -1003,10 +1032,10 @@ async def load_source_mix(db: AsyncSession, stock_ids: list) -> dict:
 
     out: dict = {}
     for sid, stype, n in rows:
-        mix = out.setdefault(sid, {"filings": 0, "media": 0, "reddit": 0})
-        if stype in _MIX_REDDIT:
-            mix["reddit"] += n
-        elif stype in _MIX_FILING:
+        if is_excluded_source_type(stype):
+            continue
+        mix = out.setdefault(sid, {"filings": 0, "media": 0})
+        if stype in _MIX_FILING:
             mix["filings"] += n
         else:
             mix["media"] += n

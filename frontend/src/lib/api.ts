@@ -104,7 +104,7 @@ export async function getSourceExtractions(id: string): Promise<SourceExtraction
 // --- Stocks ---
 
 export type SourceCategory = "filing" | "media";
-export type MediaChannel = "youtube" | "podcast" | "news" | "reddit" | "x";
+export type MediaChannel = "youtube" | "podcast" | "news" | "x";
 
 export async function getTrendingStocks(params?: {
   limit?: number;
