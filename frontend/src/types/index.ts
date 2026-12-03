@@ -78,26 +78,91 @@ export type SymbolStatus = "ok" | "unknown" | "mismatch";
 
 export type Confidence = "low" | "medium" | "high";
 
-export interface NarrativeCluster {
-  size: number;
-  first_seen: string;
-  last_seen: string;
-  avg_sentiment: number;
-  unique_sources: number;
-  representative?: string | null;
-  source_title?: string | null;
-  source_channel?: string | null;
-  novelty?: number | null;
+export type StoryKind = "event" | "commentary";
+
+/** What the stock did after a story broke, from the last close before its first
+ *  mention. Percentages; `since_excess_pct` is net of SPY over the same dates. */
+export interface StoryPriceReaction {
+  base_date: string;
+  as_of: string;
+  trading_days: number;
+  day1_pct: number | null;
+  since_pct: number | null;
+  since_excess_pct: number | null;
 }
 
-export interface StockNarratives {
+export interface StoryMember {
+  mentioned_at: string;
+  sentiment: number | null;
+  context: string | null;
+  title: string | null;
+  channel: string;
+  type: string | null;
+  url: string | null;
+}
+
+/** One underlying development about a stock and its coverage across outlets. */
+export interface Story {
+  id: string;
+  ticker: string;
+  company_name?: string | null;
+  headline: string;
+  kind: StoryKind | null;
+  first_seen: string;
+  last_seen: string;
+  mention_count: number;
+  source_count: number;
+  channel_count: number;
+  channels: string[];
+  /** When the third distinct outlet picked it up, if that happened within 72h. */
+  spread_at: string | null;
+  hours_to_spread: number | null;
+  mentions_24h: number;
+  avg_sentiment: number;
+  first_source: { title: string | null; channel: string; type: string | null; url: string | null };
+  price: StoryPriceReaction | null;
+  members: StoryMember[];
+}
+
+export interface StockStories {
+  ticker: string;
   window_days: number;
   mention_count: number;
-  embedded_count: number;
-  distinct_narratives: number;
+  assigned_count: number;
+  story_count: number;
   echo_ratio: number | null;
   novelty_7d: number | null;
-  clusters: NarrativeCluster[];
+  stories: Story[];
+}
+
+export type AlertKind = "story" | "signal" | "label";
+export type AlertSeverity = "alert" | "watch";
+export type AlertScope = "all" | "watchlist";
+
+export interface AlertItem {
+  id: string;
+  kind: AlertKind;
+  severity: AlertSeverity;
+  title: string;
+  detail: string | null;
+  metrics: Record<string, unknown>;
+  ticker: string | null;
+  company_name?: string | null;
+  in_watchlist: boolean;
+  event_at: string;
+  created_at: string;
+  read: boolean;
+  story: Story | null;
+}
+
+export interface UnreadCounts {
+  unread: number;
+  unread_watchlist: number;
+}
+
+export interface AlertList extends UnreadCounts {
+  items: AlertItem[];
+  has_more: boolean;
 }
 
 export interface StockSearchResult {
@@ -158,7 +223,6 @@ export interface StockProfile {
   };
   narrative_summary?: string;
   calls: StockCallSummary;
-  narratives: StockNarratives;
   signals: StockSignals;
   insiders: InsiderSummary;
 }
@@ -285,7 +349,14 @@ export interface BacktestBucket {
 }
 
 export interface FactorIC {
-  factor: "score" | "avg_sentiment" | "mention_count_7d" | "share_of_voice" | "insider_net_90d";
+  factor:
+    | "score"
+    | "avg_sentiment"
+    | "mention_count_7d"
+    | "share_of_voice"
+    | "insider_net_90d"
+    | "score_decay"
+    | "sentiment_shift";
   ic: number | null;
   n: number;
   mean_daily_ic: number | null;

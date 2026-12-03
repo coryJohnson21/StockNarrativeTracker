@@ -121,6 +121,8 @@ npm run dev
 | `theme_mentions` | Per-source theme mentions with sentiment |
 | `stock_momentum` | Computed momentum scores for stocks |
 | `theme_momentum` | Computed momentum scores for themes |
+| `stories` | One development about a stock; members via `stock_mentions.story_id` |
+| `alert_events` | In-app notifications (story spreading, signal change, divergence) |
 
 ## API Endpoints
 
@@ -142,6 +144,11 @@ npm run dev
 | GET | `/api/research/reliability` | Per-channel track record on explicit calls and the resulting mention weight |
 | POST | `/api/research/reliability/recompute` | Re-score channels from stored calls and prices (`horizon`) |
 | POST | `/api/research/backfill-embeddings` | Embed past mention contexts and score novelty (one-time, oldest first) |
+| GET | `/api/stocks/{ticker}/stories` | The stock's stories in the window: first source, spread, price reaction, coverage (`days`, `limit`) |
+| GET | `/api/alerts` | Notifications, newest first (`scope=all\|watchlist`, `kind=story\|signal\|label`, `unread_only`, `before`) |
+| GET | `/api/alerts/unread-count` | Unread counts, overall and for watchlist names |
+| POST | `/api/alerts/{id}/read` / `/api/alerts/read-all` | Mark one, or everything in a `scope`, read |
+| POST | `/api/alerts/evaluate` | Run the watchlist divergence detectors now |
 | GET | `/api/themes/{name}/index` | Equal-weight basket index of a theme's co-mentioned stocks vs. weekly narrative, with lead/lag (`days`) |
 
 Full interactive docs at: `http://localhost:8000/docs`
@@ -173,7 +180,7 @@ A positive, significant IC on sentiment means narrative leads price. A negative 
 
 ### Is anyone saying anything new?
 
-Ten sources repeating one headline is one signal, not ten. Each mention's context is embedded (`text-embedding-3-small`, stored in pgvector on `stock_mentions.embedding`) and given a **novelty** score: one minus its cosine similarity to the closest thing any *other* source said about the same stock in the preceding 30 days. Echoes land near 0, new angles near 1, and the first mention in a window is unmeasured (`NULL` at ingest, `1.0` after backfill). The trending table tags each stock's week as **new** or **echo** from the 7-day mean (`novelty_7d`), and the stock page clusters the last 30 days of mentions into **distinct narratives** with a single greedy pass at cosine ≥ 0.85, reporting how much of the coverage is repetition (`echo_ratio`). Run `POST /api/research/backfill-embeddings` once to cover mentions ingested before this existed — cents, not dollars.
+Ten sources repeating one headline is one signal, not ten. Each mention's context is embedded (`text-embedding-3-small`, stored in pgvector on `stock_mentions.embedding`) and given a **novelty** score: one minus its cosine similarity to the closest thing any *other* source said about the same stock in the preceding 30 days. Echoes land near 0, new angles near 1, and the first mention in a window is unmeasured (`NULL` at ingest, `1.0` after backfill). The trending table tags each stock's week as **new** or **echo** from the 7-day mean (`novelty_7d`). Run `POST /api/research/backfill-embeddings` once to cover mentions ingested before this existed — cents, not dollars.
 
 ### Did the theme narrative lead or chase the basket?
 
@@ -188,6 +195,20 @@ The stock page surfaces three divergences, each a pure function over already-agg
 - **Crowding** — top-quintile attention this week, sentiment beyond ±50, and novelty ≤ 0.3: everyone saying the same thing about a stale story. The attention literature finds this is where continuation gives way to reversal.
 
 Every detector requires a minimum sample and returns nothing rather than guessing when an input is missing.
+
+### What's the story, and is it spreading?
+
+A mention count can't say *what* is being discussed. Each embedded mention joins a **story** -- one underlying development (an earnings report, a CEO leaving, a deal) or one recurring line of commentary -- stored in `stories` and linked by `stock_mentions.story_id` (`services/stories.py`). Matching is two-stage, because embeddings alone can't draw the line: on NVDA's November coverage, mentions of the same CEO scandal had a median similarity of 0.64 while unrelated generic mentions reached 0.77. So a mention joins one of the stock's stories active within the last 7 days outright only at cosine >= 0.75 to its centroid; otherwise `gpt-4o-mini` decides whether it's the same development as one of those stories, or names a new one and tags it **event** or **commentary**. Counts, who broke it and the spread are always derived from member mentions, so reprocessing a source can't leave a story stale.
+
+The stock page's **Stories** panel shows each story with who reported it first, how many distinct outlets carried it, how fast it reached three, and the stock's move since the last close before it broke (raw and net of SPY).
+
+**Notifications** (`/notifications`, `services/alerts.py`) are raised when:
+
+- an **event** story about any stock reaches three distinct outlets within 72 hours of its first mention (outlets, not mentions: a subreddit or X account counts once). Its headline is rewritten from several members at that point;
+- a **watchlist** name's signal label changes;
+- a divergence detector (above) starts firing for a **watchlist** name -- re-run after each source, the insider scan and the research refresh, at most once per 14 days per signal.
+
+Each alert has a unique `dedupe_key`, so evaluators can run as often as they like. To group mentions ingested before this existed, run detached: `docker compose exec -d backend python -m app.tasks.backfill_stories --days 30` (`--ticker`, `--reset`, `--no-model` available).
 
 ### Who is actually right?
 
@@ -232,7 +253,8 @@ vercel deploy
 ### Phase 2 — Growth
 - [ ] Bulk YouTube playlist/channel ingestion
 - [ ] Scheduled re-scoring (cron)
-- [ ] Email/Slack alerts for momentum spikes
+- [x] In-app notifications for spreading stories and watchlist signal changes
+- [ ] Email/Slack delivery for notifications
 - [ ] Semantic search across transcripts (pgvector)
 - [ ] Per-ticker detail page with mention history chart
 

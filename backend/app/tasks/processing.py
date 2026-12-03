@@ -17,6 +17,7 @@ from app.services.symbols import resolve_symbol
 from app.services.embeddings import generate_embedding
 from app.services.narratives import embed_and_score_mentions
 from app.services.momentum import refresh_stock_momentum, refresh_theme_momentum
+from app.services.alerts import on_source_processed
 from app.services import sec_edgar
 from app.services import podcast as podcast_service
 from app.config import settings
@@ -405,3 +406,11 @@ async def _store_and_process(db: AsyncSession, source: Source, transcript_text: 
     # Step 7: Refresh momentum scores
     await refresh_stock_momentum(db)
     await refresh_theme_momentum(db)
+
+    # Step 8: Fold the new mentions into stories and raise any notifications they
+    # trigger. Best-effort, like embedding: the source itself is already stored.
+    try:
+        await on_source_processed(db, [m.id for m in new_mentions])
+    except Exception:
+        logger.exception("Story assignment / alerts failed for source %s", source.id)
+        await db.rollback()

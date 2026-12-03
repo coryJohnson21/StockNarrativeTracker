@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -9,6 +10,8 @@ from app.models.models import (
     Stock, Theme, StockMention, ThemeMention,
     StockMomentum, ThemeMomentum, Source,
 )
+
+logger = logging.getLogger(__name__)
 
 # Press releases & earnings transcripts vs. general media coverage (CNBC, Bloomberg,
 # YouTube, podcasts, pasted transcripts). Everything not explicitly a filing/earnings
@@ -80,6 +83,30 @@ PRIOR_WINDOW_DAYS = 23
 # can't register as a maxed-out growth spike or a decisive sentiment reading.
 GROWTH_PSEUDO_COUNT = 2.0
 SENTIMENT_PSEUDO_COUNT = 3.0
+
+# Recency decay (research only for now -- a candidate replacement for the hard 30-day
+# window). A mention's weight halves every DECAY_HALF_LIFE_DAYS; anything older than
+# DECAY_LOOKBACK_DAYS is dropped (its weight would be under 0.3% anyway).
+DECAY_HALF_LIFE_DAYS = 7.0
+DECAY_LOOKBACK_DAYS = 60
+
+
+def decay_factor(age_days: float, half_life: float = DECAY_HALF_LIFE_DAYS) -> float:
+    """Weight multiplier for a mention `age_days` old: 1.0 now, 0.5 one half-life ago."""
+    return 0.5 ** (max(age_days, 0.0) / half_life)
+
+
+def sentiment_shift(
+    sum_7d: float, w_7d: float, sum_prior: float, w_prior: float, pseudo: float = SENTIMENT_PSEUDO_COUNT
+) -> Optional[float]:
+    """Change in weighted average sentiment, last 7 days vs. the 23 before, shrunk
+    toward zero when either side is thin. None when either window is empty -- there
+    is nothing to compare, which is different from "no change"."""
+    if w_7d <= 0 or w_prior <= 0:
+        return None
+    diff = sum_7d / w_7d - sum_prior / w_prior
+    n_eff = w_7d * w_prior / (w_7d + w_prior)
+    return diff * n_eff / (n_eff + pseudo)
 
 
 def sentiment_to_label(avg_sentiment: float) -> str:
@@ -194,11 +221,33 @@ class MentionStats:
     w_recent_30d: float = 0.0
     w_prior_23d: float = 0.0
     w_sentiment_sum: float = 0.0
+    # 30-day-window versions of sentiment and source diversity, which the score uses so
+    # a stock's long history can't outweigh what is being said about it now.
+    w_sentiment_sum_30d: float = 0.0
+    unique_sources_30d: int = 0
+    # Research-only inputs, filled by the point-in-time snapshot rebuild:
+    # 7-day weighted sentiment sum (for sentiment shift) and recency-decayed
+    # attention, sentiment and effective source count (for the decay score).
+    w_sentiment_sum_7d: float = 0.0
+    d_weight: float = 0.0
+    d_sentiment_sum: float = 0.0
+    d_sources: float = 0.0
     novelty_7d: Optional[float] = None
 
     @property
     def w_avg_sentiment(self) -> float:
         return self.w_sentiment_sum / self.w_total if self.w_total else 0.0
+
+    @property
+    def w_avg_sentiment_30d(self) -> float:
+        return self.w_sentiment_sum_30d / self.w_recent_30d if self.w_recent_30d else 0.0
+
+    @property
+    def sentiment_shift(self) -> Optional[float]:
+        return sentiment_shift(
+            self.w_sentiment_sum_7d, self.w_recent_7d,
+            self.w_sentiment_sum_30d - self.w_sentiment_sum_7d, self.w_prior_23d,
+        )
 
     @property
     def growth_rate(self) -> float:
@@ -233,6 +282,8 @@ def _stats_columns(mention_model, now: datetime) -> list:
         func.sum(case((in_30d, weight), else_=0)).label("w_recent_30d"),
         func.sum(case((in_prior, weight), else_=0)).label("w_prior_23d"),
         func.sum(mention_model.sentiment_score * weight).label("w_sentiment_sum"),
+        func.sum(case((in_30d, mention_model.sentiment_score * weight), else_=0)).label("w_sentiment_sum_30d"),
+        func.count(distinct(case((in_30d, mention_model.source_id), else_=None))).label("unique_sources_30d"),
     ]
 
 
@@ -249,41 +300,80 @@ def _stats_from_row(row) -> MentionStats:
         w_recent_30d=float(row.w_recent_30d or 0.0),
         w_prior_23d=float(row.w_prior_23d or 0.0),
         w_sentiment_sum=float(row.w_sentiment_sum or 0.0),
+        w_sentiment_sum_30d=float(row.w_sentiment_sum_30d or 0.0),
+        unique_sources_30d=row.unique_sources_30d or 0,
         novelty_7d=round(float(row.novelty_7d), 3) if getattr(row, "novelty_7d", None) is not None else None,
     )
 
 
 class _Universe:
     """Cross-entity context a single score depends on: everyone's 30-day share of
-    voice and the mention-weighted average sentiment across the whole set."""
+    voice and the mention-weighted 30-day average sentiment across the whole set.
+    Every score input is windowed: share of voice, sentiment and source diversity
+    over the last 30 days, growth over the last 7 vs. the 23 before.
+
+    The attention/sentiment/sources accessors are what a variant overrides to score
+    the same formula over a different view of the mentions (see _DecayUniverse)."""
+
+    @staticmethod
+    def attention(s: MentionStats) -> float:
+        return s.w_recent_30d
+
+    @staticmethod
+    def sentiment_sum(s: MentionStats) -> float:
+        return s.w_sentiment_sum_30d
+
+    @staticmethod
+    def sources(s: MentionStats) -> float:
+        return s.unique_sources_30d
 
     def __init__(self, stats: list[MentionStats]):
-        universe_30d = sum(s.w_recent_30d for s in stats)
-        self.shares = [s.w_recent_30d / universe_30d if universe_30d else 0.0 for s in stats]
-        self._universe_30d = universe_30d
-        total_w = sum(s.w_total for s in stats)
-        self.market_avg_sentiment = sum(s.w_sentiment_sum for s in stats) / total_w if total_w else 0.0
+        total = sum(self.attention(s) for s in stats)
+        self._total = total
+        self.shares = [self.attention(s) / total if total else 0.0 for s in stats]
+        self.market_avg_sentiment = sum(self.sentiment_sum(s) for s in stats) / total if total else 0.0
 
     def share(self, s: MentionStats) -> float:
-        return s.w_recent_30d / self._universe_30d if self._universe_30d else 0.0
+        return self.attention(s) / self._total if self._total else 0.0
 
     def score(self, s: MentionStats) -> float:
-        share = self.share(s)
+        attention = self.attention(s)
         return _compute_score(
-            freq_percentile=share_of_voice_percentile(share, self.shares) if s.w_recent_30d else 0.0,
+            freq_percentile=share_of_voice_percentile(self.share(s), self.shares) if attention else 0.0,
             recent_7d=s.w_recent_7d,
             prior_23d=s.w_prior_23d,
-            avg_sentiment=s.w_avg_sentiment,
-            total_mentions=s.w_total,
-            unique_sources=s.unique_sources,
+            avg_sentiment=self.sentiment_sum(s) / attention if attention else 0.0,
+            total_mentions=attention,
+            unique_sources=self.sources(s),
             market_avg_sentiment=self.market_avg_sentiment,
         )
 
 
+class _DecayUniverse(_Universe):
+    """Same score, but share of voice, sentiment and source diversity use
+    recency-decayed weights instead of a hard 30-day window. Growth keeps its
+    7-vs-23-day comparison, which is already a recency measure. Research only."""
+
+    @staticmethod
+    def attention(s: MentionStats) -> float:
+        return s.d_weight
+
+    @staticmethod
+    def sentiment_sum(s: MentionStats) -> float:
+        return s.d_sentiment_sum
+
+    @staticmethod
+    def sources(s: MentionStats) -> float:
+        return s.d_sources
+
+
 async def _refresh_momentum(
     db: AsyncSession, parent_model, mention_model, mention_fk_col, momentum_model, momentum_fk_name: str
-) -> None:
+) -> list[tuple]:
+    """Recompute every parent's momentum row. Returns the label changes it made, as
+    (parent_id, old_label, new_label, avg_sentiment)."""
     now = datetime.utcnow()
+    transitions: list[tuple] = []
 
     parents = (await db.execute(select(parent_model))).scalars().all()
 
@@ -311,6 +401,7 @@ async def _refresh_momentum(
 
         if momentum.label and momentum.label != new_label:
             momentum.previous_label = momentum.label
+            transitions.append((parent.id, momentum.label, new_label, s.avg_sentiment))
         momentum.label = new_label
         momentum.score = universe.score(s)
         momentum.mention_count = s.total
@@ -324,11 +415,19 @@ async def _refresh_momentum(
         momentum.computed_at = now
 
     await db.commit()
+    return transitions
 
 
 async def refresh_stock_momentum(db: AsyncSession) -> None:
-    """Recompute momentum for all stocks."""
-    await _refresh_momentum(db, Stock, StockMention, StockMention.stock_id, StockMomentum, "stock_id")
+    """Recompute momentum for all stocks, and notify on watchlist label changes."""
+    transitions = await _refresh_momentum(db, Stock, StockMention, StockMention.stock_id, StockMomentum, "stock_id")
+    # Imported here: alerts reaches momentum through signals.
+    from app.services.alerts import record_label_changes
+    try:
+        await record_label_changes(db, transitions)
+    except Exception:
+        logger.exception("Recording signal label changes failed")
+        await db.rollback()
 
 
 async def refresh_theme_momentum(db: AsyncSession) -> None:

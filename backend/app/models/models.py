@@ -101,9 +101,61 @@ class StockMention(Base):
     # nullable: mentions without a context string, or from before this existed.
     embedding = Column(Vector(1536))
     novelty = Column(Float)
+    # The story (one underlying development, across outlets) this mention is about.
+    # NULL for mentions with no embedding, or ingested before stories existed.
+    story_id = Column(UUID(as_uuid=True), ForeignKey("stories.id", ondelete="SET NULL"), nullable=True, index=True)
 
     source = relationship("Source", back_populates="stock_mentions")
     stock = relationship("Stock", back_populates="mentions")
+
+
+class Story(Base):
+    """One underlying development about a stock -- an earnings report, a CEO leaving,
+    a deal -- and, through stock_mentions.story_id, every mention of it from any
+    outlet. Only identity, naming and the matching centroid live here: counts, who
+    broke it and how fast it spread are always derived from the member mentions, so
+    reprocessing or deleting a source can never leave a story's numbers stale."""
+    __tablename__ = "stories"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    stock_id = Column(UUID(as_uuid=True), ForeignKey("stocks.id", ondelete="CASCADE"), nullable=False, index=True)
+    headline = Column(Text, nullable=False)
+    # "event" (a discrete, datable development) or "commentary" (opinion or recurring
+    # analysis with no new fact). NULL when no model was available to judge.
+    kind = Column(String(12))
+    # Running mean of member mention embeddings; new mentions are matched against it.
+    centroid = Column(Vector(1536), nullable=False)
+    centroid_n = Column(Integer, nullable=False, default=1, server_default="1")
+    # When the headline was rewritten from several members' contexts (done once,
+    # when the story first spreads), so it isn't re-asked on every later mention.
+    reviewed_at = Column(DateTime)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    stock = relationship("Stock")
+
+
+class AlertEvent(Base):
+    """One in-app notification: a story starting to spread, a watchlist name's
+    signal changing, or a divergence appearing. `dedupe_key` makes raising the
+    same notification twice a no-op, so evaluators can run as often as they like."""
+    __tablename__ = "alert_events"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind = Column(String(20), nullable=False)  # story, signal, label
+    severity = Column(String(10), nullable=False)  # alert, watch
+    stock_id = Column(UUID(as_uuid=True), ForeignKey("stocks.id", ondelete="CASCADE"), nullable=True, index=True)
+    story_id = Column(UUID(as_uuid=True), ForeignKey("stories.id", ondelete="SET NULL"), nullable=True)
+    title = Column(Text, nullable=False)
+    detail = Column(Text)
+    metrics = Column(JSONB, default=dict)
+    dedupe_key = Column(String(200), nullable=False, unique=True)
+    # When the thing happened (the story crossed the spread threshold, the signal
+    # flipped) -- not when it was noticed, which differs for backfilled alerts.
+    event_at = Column(DateTime, nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    read_at = Column(DateTime)
+
+    stock = relationship("Stock")
 
 
 class StockCall(Base):
@@ -207,6 +259,11 @@ class MomentumSnapshot(Base):
     # (buy $ - sell $) / (buy $ + sell $), open-market and non-plan trades only.
     # NULL when no insider traded in the window.
     insider_net_90d = Column(Float)
+    # Backtest candidates, not shown in the app: the score with recency decay in place
+    # of the 30-day window, and the shrunk change in weighted sentiment, last 7 days
+    # vs. the 23 before (NULL when either window has no mentions).
+    score_decay = Column(Float)
+    sentiment_shift = Column(Float)
 
 
 class ThemeMention(Base):

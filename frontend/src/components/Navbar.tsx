@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { MurmurLogo } from "@/components/brand/MurmurLogo";
+import { NotificationBell } from "@/components/NotificationBell";
 import { cn } from "@/lib/utils";
 
 /** The seven things you actually read. Icons are gone: at this size they added a
@@ -133,7 +134,8 @@ export function Navbar() {
             </Link>
           ))}
         </div>
-        <div className="ml-auto flex items-center h-full shrink-0">
+        <div className="ml-auto flex items-center gap-5 h-full shrink-0">
+          <NotificationBell />
           <ManageMenu pathname={pathname} />
         </div>
       </div>

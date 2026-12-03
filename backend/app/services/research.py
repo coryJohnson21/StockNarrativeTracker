@@ -21,8 +21,8 @@ from app.models.models import (
 )
 from app.services import market_data
 from app.services.momentum import (
-    MentionStats, _Universe, SELF_MENTION_WEIGHT, sentiment_to_label,
-    source_type_weight, RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS,
+    MentionStats, _Universe, _DecayUniverse, SELF_MENTION_WEIGHT, sentiment_to_label,
+    source_type_weight, decay_factor, RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS, DECAY_LOOKBACK_DAYS,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,6 +50,9 @@ class MentionSeries:
         self.cum_ws = [0.0] * (n + 1)
         self.cum_s = [0.0] * (n + 1)
         self.cum_src = [0] * (n + 1)
+        self.src = [m[3] for m in rows]
+        self.w = [0.0] * n
+        self.s = [0.0] * n
         seen = set()
         for i, (_, sentiment, is_self, source_id, source_type) in enumerate(rows):
             # Same weighting as live scoring, minus Source.reliability_weight: that one
@@ -57,6 +60,7 @@ class MentionSeries:
             # into a point-in-time snapshot. The channel prior is static, so it is safe.
             w = (SELF_MENTION_WEIGHT if is_self else 1.0) * source_type_weight(source_type)
             s = float(sentiment or 0.0)
+            self.w[i], self.s[i] = w, s
             self.cum_w[i + 1] = self.cum_w[i] + w
             self.cum_ws[i + 1] = self.cum_ws[i] + s * w
             self.cum_s[i + 1] = self.cum_s[i] + s
@@ -68,7 +72,20 @@ class MentionSeries:
         i_end = bisect.bisect_right(self.ts, end)
         i_7 = min(bisect.bisect_left(self.ts, end - timedelta(days=RECENT_WINDOW_DAYS)), i_end)
         i_30 = min(bisect.bisect_left(self.ts, end - timedelta(days=RECENT_WINDOW_DAYS + PRIOR_WINDOW_DAYS)), i_end)
+        i_decay = min(bisect.bisect_left(self.ts, end - timedelta(days=DECAY_LOOKBACK_DAYS)), i_end)
         total = i_end
+
+        # Recency-decayed view: each mention's weight halves every half-life; a source
+        # counts by how recently it last mentioned the stock (ascending order, so the
+        # last write per source is its latest mention).
+        d_weight = d_sentiment_sum = 0.0
+        latest_decay: dict = {}
+        for i in range(i_decay, i_end):
+            f = decay_factor((end - self.ts[i]).total_seconds() / 86400)
+            d_weight += self.w[i] * f
+            d_sentiment_sum += self.s[i] * self.w[i] * f
+            latest_decay[self.src[i]] = f
+
         return MentionStats(
             total=total,
             recent_7d=i_end - i_7,
@@ -81,6 +98,12 @@ class MentionSeries:
             w_recent_30d=self.cum_w[i_end] - self.cum_w[i_30],
             w_prior_23d=self.cum_w[i_7] - self.cum_w[i_30],
             w_sentiment_sum=self.cum_ws[i_end],
+            w_sentiment_sum_30d=self.cum_ws[i_end] - self.cum_ws[i_30],
+            unique_sources_30d=len(set(self.src[i_30:i_end])),
+            w_sentiment_sum_7d=self.cum_ws[i_end] - self.cum_ws[i_7],
+            d_weight=d_weight,
+            d_sentiment_sum=d_sentiment_sum,
+            d_sources=sum(latest_decay.values()),
         )
 
 
@@ -165,7 +188,9 @@ async def rebuild_momentum_snapshots(
         stats = {sid: st for sid, st in stats.items() if st.total > 0}
         if stats:
             universe = _Universe(list(stats.values()))
+            decay_universe = _DecayUniverse(list(stats.values()))
             for sid, st in stats.items():
+                shift = st.sentiment_shift
                 pending.append(
                     {
                         "id": uuid.uuid4(),
@@ -179,6 +204,8 @@ async def rebuild_momentum_snapshots(
                         "share_of_voice": round(universe.share(st), 5),
                         "label": sentiment_to_label(st.avg_sentiment),
                         "insider_net_90d": insiders[sid].net_ratio_as_of(day) if sid in insiders else None,
+                        "score_decay": decay_universe.score(st),
+                        "sentiment_shift": round(shift, 2) if shift is not None else None,
                     }
                 )
             days += 1
@@ -196,7 +223,7 @@ async def rebuild_momentum_snapshots(
 async def _upsert_snapshots(db: AsyncSession, values: list[dict]) -> int:
     update_cols = (
         "score", "mention_count_7d", "mention_count_30d", "avg_sentiment", "unique_sources", "share_of_voice", "label",
-        "insider_net_90d",
+        "insider_net_90d", "score_decay", "sentiment_shift",
     )
     for i in range(0, len(values), _UPSERT_CHUNK):
         chunk = values[i:i + _UPSERT_CHUNK]
@@ -550,6 +577,8 @@ class Observation:
     ret: float
     excess: Optional[float]
     insider_net_90d: Optional[float] = None
+    score_decay: Optional[float] = None
+    sentiment_shift: Optional[float] = None
 
 
 def _pct(x: Optional[float]) -> Optional[float]:
@@ -630,6 +659,10 @@ FACTORS = {
     "mention_count_7d": lambda o: float(o.mention_count_7d),
     "share_of_voice": lambda o: o.share_of_voice,
     "insider_net_90d": lambda o: o.insider_net_90d,
+    # Candidates, not yet in the live score: the same score with recency decay in
+    # place of the 30-day window, and 7-day vs. prior-23-day sentiment change.
+    "score_decay": lambda o: o.score_decay,
+    "sentiment_shift": lambda o: o.sentiment_shift,
 }
 
 
@@ -684,6 +717,7 @@ async def run_backtest(db: AsyncSession, horizon: int = 20, buckets: int = 5, mi
                 mention_count_7d=s.mention_count_7d, share_of_voice=s.share_of_voice,
                 ret=r, excess=(r - b) if b is not None else None,
                 insider_net_90d=s.insider_net_90d,
+                score_decay=s.score_decay, sentiment_shift=s.sentiment_shift,
             )
         )
     return summarize_backtest(obs, horizon, buckets, min_mentions_7d, benchmark_available=bench is not None and len(bench) > 0)
