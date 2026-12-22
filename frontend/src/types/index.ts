@@ -587,6 +587,38 @@ export interface YoutubeChannelResolution {
   feed_url: string;
 }
 
+export interface StarterFeed {
+  label: string;
+  url: string;
+  source_type: string;
+}
+
+export interface OnboardingOptions {
+  sectors: { name: string; tickers: string[]; feeds: StarterFeed[] }[];
+  general_feeds: StarterFeed[];
+}
+
+export interface OnboardingBackfill {
+  status: "running" | "completed" | "skipped";
+  job_id?: string | null;
+  detail?: string | null;
+  steps_total: number;
+  steps_done: number;
+  current_step?: string | null;
+  sources_created: number;
+  failed_steps: string[];
+}
+
+export interface OnboardingResult {
+  sectors: string[];
+  tickers_added: string[];
+  tickers_existing: string[];
+  tickers_unresolved: string[];
+  feeds_added: string[];
+  feeds_existing: string[];
+  backfill: OnboardingBackfill;
+}
+
 export interface RedditFeed {
   id: string;
   subreddit: string;

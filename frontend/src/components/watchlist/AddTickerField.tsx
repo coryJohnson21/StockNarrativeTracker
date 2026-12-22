@@ -13,9 +13,12 @@ import type { StockSearchResult } from "@/types";
 export function AddTickerField({
   onAdd,
   adding,
+  search = searchStocks,
 }: {
   onAdd: (ticker: string) => void;
   adding: boolean;
+  /** Where suggestions come from. Must be a stable reference: a new one re-runs the search. */
+  search?: (q: string) => Promise<{ stocks: StockSearchResult[] }>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -33,7 +36,7 @@ export function AddTickerField({
     }
     setSearching(true);
     const handle = setTimeout(() => {
-      searchStocks(q)
+      search(q)
         .then((r) => {
           setResults(r.stocks);
           setHighlighted(0);
@@ -42,7 +45,7 @@ export function AddTickerField({
         .finally(() => setSearching(false));
     }, 250);
     return () => clearTimeout(handle);
-  }, [query]);
+  }, [query, search]);
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
@@ -121,7 +124,7 @@ export function AddTickerField({
         <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-sm border border-[#26262a] bg-[#101013] shadow-lg">
           {results.length === 0 ? (
             <div className="px-3 py-2 text-[12px] text-[#6f6f75]">
-              {searching ? "Searching…" : `No tracked stock matches "${query}" — press Enter to add anyway`}
+              {searching ? "Searching…" : `No match for "${query}" — press Enter to add anyway`}
             </div>
           ) : (
             <ul className="max-h-64 overflow-y-auto py-1">

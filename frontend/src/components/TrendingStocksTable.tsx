@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, TrendingUp } from "lucide-react";
 import { SentimentValue } from "./SentimentValue";
@@ -108,6 +109,14 @@ export function TrendingStocksTable({ limit = 20, compact = false, category, cha
       <div className="text-center py-12 text-muted-foreground">
         <TrendingUp className="h-8 w-8 mx-auto mb-3 opacity-25" />
         <p className="text-sm">No stocks tracked yet. Add content to get started.</p>
+        {/* Under a filter, empty may only mean this slice is empty. */}
+        {!category && !channel && (
+          <p className="mt-1 text-sm">
+            <Link href="/onboarding" className="text-primary underline-offset-4 hover:underline">
+              Pick sectors in Quick Setup
+            </Link>
+          </p>
+        )}
       </div>
     );
   }
