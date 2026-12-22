@@ -7,6 +7,7 @@ from app.database import get_db
 from app.models.models import Source, Transcript, StockMention, ThemeMention, Stock, Theme
 from app.schemas.schemas import SourceResponse, SourceListResponse
 from app.services.momentum import scored_source_filter
+from app.services.speakers import speaker_payload
 from sqlalchemy.orm import selectinload
 
 router = APIRouter(prefix="/sources", tags=["sources"])
@@ -76,7 +77,13 @@ async def get_source_extractions(source_id: str, db: AsyncSession = Depends(get_
         .order_by(StockMention.sentiment_score.desc())
     )
     stocks = [
-        {"ticker": ticker, "company": company, "sentiment": round(m.sentiment_score or 0), "context": m.context}
+        {
+            "ticker": ticker,
+            "company": company,
+            "sentiment": round(m.sentiment_score or 0),
+            "context": m.context,
+            "speaker": speaker_payload(m),
+        }
         for m, ticker, company in stock_rows.all()
     ]
 

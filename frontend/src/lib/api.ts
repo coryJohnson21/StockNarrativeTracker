@@ -1,4 +1,4 @@
-import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay, FilingFeed, PeriodicForm, StockStories, AlertList, AlertKind, AlertScope, UnreadCounts } from "@/types";
+import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay, FilingFeed, PeriodicForm, StockStories, AlertList, AlertKind, AlertScope, UnreadCounts, Speaker } from "@/types";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -93,7 +93,7 @@ export interface SourceExtractions {
   source_id: string;
   summary?: string;
   calls: { ticker: string; call: string; price_target?: number; reasoning: string }[];
-  stocks: { ticker: string; company: string; sentiment: number; context: string }[];
+  stocks: { ticker: string; company: string; sentiment: number; context: string; speaker?: Speaker | null }[];
   themes: { name: string; sentiment: number; context: string }[];
 }
 

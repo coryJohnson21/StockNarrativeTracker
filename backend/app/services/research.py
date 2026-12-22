@@ -21,8 +21,8 @@ from app.models.models import (
 )
 from app.services import market_data
 from app.services.momentum import (
-    MentionStats, _Universe, _DecayUniverse, SELF_MENTION_WEIGHT, sentiment_to_label,
-    source_type_weight, decay_factor, RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS, DECAY_LOOKBACK_DAYS,
+    MentionStats, _Universe, _DecayUniverse, sentiment_to_label,
+    source_type_weight, speaker_weight, decay_factor, RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS, DECAY_LOOKBACK_DAYS,
     is_excluded_source_type, scored_source_filter,
 )
 
@@ -55,11 +55,11 @@ class MentionSeries:
         self.w = [0.0] * n
         self.s = [0.0] * n
         seen = set()
-        for i, (_, sentiment, is_self, source_id, source_type) in enumerate(rows):
+        for i, (_, sentiment, is_self, source_id, source_type, is_executive) in enumerate(rows):
             # Same weighting as live scoring, minus Source.reliability_weight: that one
             # is derived from realized returns, so using it here would leak the future
             # into a point-in-time snapshot. The channel prior is static, so it is safe.
-            w = (SELF_MENTION_WEIGHT if is_self else 1.0) * source_type_weight(source_type)
+            w = speaker_weight(is_self, is_executive) * source_type_weight(source_type)
             s = float(sentiment or 0.0)
             self.w[i], self.s[i] = w, s
             self.cum_w[i + 1] = self.cum_w[i] + w
@@ -161,6 +161,7 @@ async def rebuild_momentum_snapshots(
             select(
                 StockMention.stock_id, StockMention.mentioned_at, StockMention.sentiment_score,
                 StockMention.is_self_mention, StockMention.source_id, Source.type.label("source_type"),
+                StockMention.is_executive_remark,
             )
             .outerjoin(Source, StockMention.source_id == Source.id)
             .where(StockMention.mentioned_at.isnot(None))
@@ -178,7 +179,7 @@ async def rebuild_momentum_snapshots(
     by_stock: dict = defaultdict(list)
     for r in rows:
         by_stock[r.stock_id].append(
-            (r.mentioned_at, r.sentiment_score, r.is_self_mention, r.source_id, r.source_type)
+            (r.mentioned_at, r.sentiment_score, r.is_self_mention, r.source_id, r.source_type, r.is_executive_remark)
         )
     series = {sid: MentionSeries(ms) for sid, ms in by_stock.items()}
     insiders = await _load_insider_series(db)

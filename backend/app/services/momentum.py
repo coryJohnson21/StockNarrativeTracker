@@ -69,6 +69,21 @@ MEDIA_CHANNEL_SOURCE_TYPES: dict[str, tuple[str, ...]] = {
 # unweighted so users see real totals, not a discounted number.
 SELF_MENTION_WEIGHT = 0.3
 
+# An executive speaking about their own company in outside media (an interview, a
+# podcast, a call) is first-hand information, so it counts for more than third-party
+# commentary. An editorial prior, not fitted to returns; set to 1.0 to turn it off.
+# Never applied to a self-mention: a CEO quote inside the company's own press release
+# is still the company's own press release.
+EXECUTIVE_REMARK_WEIGHT = 1.5
+
+
+def speaker_weight(is_self_mention: Optional[bool], is_executive_remark: Optional[bool]) -> float:
+    """Scoring weight for who is talking. _mention_weight_expr is the SQL form."""
+    if is_self_mention:
+        return SELF_MENTION_WEIGHT
+    return EXECUTIVE_REMARK_WEIGHT if is_executive_remark else 1.0
+
+
 # Reddit is the noisiest channel we ingest: anonymous, high-volume, and prone to
 # coordinated enthusiasm, so a bullish thread is weaker evidence about a stock than
 # a bullish segment on CNBC or a line in an earnings call. Its mentions therefore
@@ -216,13 +231,18 @@ def _source_type_weight_expr():
 
 
 def _mention_weight_expr(mention_model):
-    """Per-mention weight: self-mentions discounted, then scaled by the channel's flat
+    """Per-mention weight: self-mentions discounted and first-hand executive remarks
+    raised (see speaker_weight), then scaled by the channel's flat
     prior (Reddit counts for less) and by the source's own track record
     (Source.reliability_weight, 1.0 when unknown). Every query using this must join
     Source."""
     reliability = func.coalesce(Source.reliability_weight, 1.0) * _source_type_weight_expr()
     if hasattr(mention_model, "is_self_mention"):
-        return case((mention_model.is_self_mention.is_(True), SELF_MENTION_WEIGHT), else_=1.0) * reliability
+        return case(
+            (mention_model.is_self_mention.is_(True), SELF_MENTION_WEIGHT),
+            (mention_model.is_executive_remark.is_(True), EXECUTIVE_REMARK_WEIGHT),
+            else_=1.0,
+        ) * reliability
     # Themes have no "self-mention" concept (no single company files a theme).
     return reliability
 

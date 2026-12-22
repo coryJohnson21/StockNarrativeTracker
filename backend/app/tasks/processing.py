@@ -13,6 +13,7 @@ from app.models.models import Source, Transcript, Stock, Theme, StockMention, Th
 from app.services.youtube import download_audio, get_video_info, get_captions, parse_video_metadata
 from app.services.transcription import transcribe_audio
 from app.services.extraction import extract_from_transcript, extract_filing_details
+from app.services.speakers import is_executive_remark
 from app.services.symbols import resolve_symbol
 from app.services.embeddings import generate_embedding
 from app.services.narratives import embed_and_score_mentions
@@ -293,6 +294,7 @@ async def _store_and_process(db: AsyncSession, source: Source, transcript_text: 
         transcript_text,
         source.channel or source.title or "",
         known_themes=tracked_themes,
+        episode_title=source.title or "",
         short_form=short_form,
     )
 
@@ -336,6 +338,7 @@ async def _store_and_process(db: AsyncSession, source: Source, transcript_text: 
         stock = await _get_or_create_stock(
             db, stock_data["ticker"], stock_data.get("company", "")
         )
+        speaker = stock_data.get("speaker") or {}
         mention = StockMention(
             source_id=source.id,
             stock_id=stock.id,
@@ -343,6 +346,12 @@ async def _store_and_process(db: AsyncSession, source: Source, transcript_text: 
             context=stock_data.get("context", ""),
             mentioned_at=mentioned_at,
             is_self_mention=filer_ticker is not None and stock.ticker == filer_ticker,
+            speaker_name=speaker.get("name"),
+            speaker_role=speaker.get("role"),
+            speaker_company=speaker.get("company"),
+            is_executive_remark=is_executive_remark(
+                speaker, stock.ticker, stock_data.get("company"), stock.company_name
+            ),
         )
         db.add(mention)
         new_mentions.append(mention)

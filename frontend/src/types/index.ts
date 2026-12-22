@@ -91,6 +91,15 @@ export interface StoryPriceReaction {
   since_excess_pct: number | null;
 }
 
+/** Who made a remark. At least one of name and role is set. */
+export interface Speaker {
+  name: string | null;
+  role: string | null;
+  company: string | null;
+  /** An executive talking about their own company. */
+  first_hand: boolean;
+}
+
 export interface StoryMember {
   mentioned_at: string;
   sentiment: number | null;
@@ -99,6 +108,7 @@ export interface StoryMember {
   channel: string;
   type: string | null;
   url: string | null;
+  speaker?: Speaker | null;
 }
 
 /** One underlying development about a stock and its coverage across outlets. */
@@ -757,5 +767,7 @@ export interface Mention {
   source_url?: string;
   sentiment_score: number;
   context: string;
+  /** Stock mentions only. */
+  speaker?: Speaker | null;
   mentioned_at: string;
 }
