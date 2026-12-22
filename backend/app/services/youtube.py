@@ -5,15 +5,16 @@ import os
 import re
 import time
 from typing import Optional
+from urllib.parse import parse_qs, urlparse
 import feedparser
 import httpx
 import yt_dlp
 from app.config import settings
 
 # Order of preference when picking an English caption track. "en-orig" is yt-dlp's
-# label for the original-language auto-caption track on videos where YouTube also
-# offers translated auto-captions.
-_PREFERRED_CAPTION_LANGS = ("en", "en-US", "en-GB", "en-orig")
+# label for the captions of the original audio. It comes first because on videos with
+# AI-dubbed audio, plain "en" can be a dub's captions translated back into English.
+_PREFERRED_CAPTION_LANGS = ("en-orig", "en", "en-US", "en-GB")
 
 _VTT_TAG_RE = re.compile(r"<[^>]+>")
 _VTT_TIMESTAMP_RE = re.compile(r"^\d{2}:\d{2}:\d{2}[.,]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[.,]\d{3}")
@@ -58,15 +59,17 @@ def _parse_vtt(raw: str) -> str:
 
 def _parse_json3(raw: str) -> str:
     """Parse YouTube's json3 caption format -- a flat list of timed word/phrase
-    segments, not the rolling display window vtt uses, so no dedup needed."""
-    data = json.loads(raw)
-    parts = []
-    for event in data.get("events", []):
-        for seg in event.get("segs", []):
-            text = seg.get("utf8", "")
-            if text and text != "\n":
-                parts.append(text)
-    return "".join(parts).replace("\n", " ").strip()
+    segments, not the rolling display window vtt uses, so no dedup needed. Each event
+    is a line whose first word has no leading space, so lines are joined with one."""
+    lines = ("".join(seg.get("utf8", "") for seg in event.get("segs", [])) for event in json.loads(raw).get("events", []))
+    return " ".join(" ".join(lines).split())
+
+
+def _is_translated(track: list) -> bool:
+    """True for a machine translation of another language's captions. YouTube answers
+    requests for these with 429s, which would also trip the cooldown below and stop
+    caption fetches for every other video."""
+    return any("tlang" in parse_qs(urlparse(f.get("url") or "").query) for f in track)
 
 
 async def get_captions(info: dict) -> Optional[str]:
@@ -84,7 +87,7 @@ async def get_captions(info: dict) -> Optional[str]:
             break
     if track is None:
         for lang in _PREFERRED_CAPTION_LANGS:
-            if lang in auto:
+            if auto.get(lang) and not _is_translated(auto[lang]):
                 track = auto[lang]
                 is_auto = True
                 break
@@ -176,7 +179,6 @@ async def download_audio(url: str, output_path: str) -> str:
         "socket_timeout": 60,
         "retries": 5,
         "fragment_retries": 10,
-        "extractor_args": {"youtube": {"player_client": ["android", "web"]}},
     }
 
     loop = asyncio.get_event_loop()
