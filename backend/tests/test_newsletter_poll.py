@@ -275,6 +275,53 @@ def test_short_unlisted_and_unreadable_mail_does_not_block_the_rest(env, monkeyp
     assert env.gmail.labels[good] == {"murmur-ingested"}
 
 
+@pytest.mark.parametrize("allowed", ["", "@google.com, @accounts.google.com"])
+@pytest.mark.parametrize(
+    "sender",
+    [
+        "Google <no-reply@accounts.google.com>",
+        "Google <No-Reply@Accounts.Google.COM>",
+        "Google Account Team <account-noreply@google.com>",
+        "no-reply@accounts.google.com",
+    ],
+)
+def test_google_account_mail_is_always_skipped(env, monkeypatch, sender, allowed):
+    monkeypatch.setattr(settings, "newsletter_allowed_senders", allowed)
+    uid = env.gmail.deliver(make_email(sender=sender, subject="Security alert"))
+    assert poll()["skipped"] == 1
+    assert env.gmail.labels[uid] == {"murmur-skipped"}
+    assert env.db.sources == env.processed == []
+
+
+@pytest.mark.parametrize(
+    "sender",
+    [
+        "News <news@notgoogle.com>",
+        "News <news@google.com.example.com>",
+        "News <news@accounts-google.com>",
+        "Google <news@chipletter.com>",  # the display name proves nothing
+        '"no-reply@accounts.google.com" <news@chipletter.com>',
+    ],
+)
+def test_mail_that_only_resembles_google_is_ingested(env, sender):
+    uid = env.gmail.deliver(make_email(sender=sender, subject="Security alert"))
+    assert poll()["ingested"] == 1
+    assert env.gmail.labels[uid] == {"murmur-ingested"}
+
+
+def test_forwarded_mail_is_judged_on_the_forwarder_not_the_original_sender(env):
+    text = (
+        "---------- Forwarded message ---------\n"
+        "From: Google <no-reply@google.com>\n"
+        "Date: Mon, Dec 21, 2026 at 6:30 AM\n"
+        "Subject: Google Cloud newsletter\n"
+        "To: <me@example.com>\n\n" + STORY
+    )
+    env.gmail.deliver(make_email(text, "Me <me@example.com>", "Fwd: Google Cloud newsletter"))
+    assert poll()["ingested"] == 1
+    assert env.db.sources[0].channel == "Google"  # the forwarded header was recognised
+
+
 def test_renumbered_inbox_is_not_labelled(env):
     uid = env.gmail.deliver(make_email())
     with pytest.raises(InboxError):

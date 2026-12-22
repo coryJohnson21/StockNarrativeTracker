@@ -93,7 +93,7 @@ Newsletters are ingested like any other source (`source.type = "newsletter"`, co
 
 Murmur reads a dedicated Gmail account over IMAP every 30 minutes (`NEWSLETTER_POLL_INTERVAL_MINUTES`).
 
-1. Create a new Gmail account just for newsletters. Everything in its inbox gets ingested, so don't use your own.
+1. Create a new Gmail account just for newsletters. Nearly everything in its inbox gets ingested, so don't use your own.
 2. Turn on 2-Step Verification for it: Google Account → Security.
 3. Create an app password at <https://myaccount.google.com/apppasswords>.
 4. Add both to `backend/.env`:
@@ -112,7 +112,7 @@ Check now instead of waiting (this also works with `ENABLE_AUTO_INGEST` off, whi
 docker compose exec backend python -m app.tasks.newsletter_poll
 ```
 
-Mail is never deleted or marked read. Handled messages get a Gmail label: `murmur-ingested`, or `murmur-skipped` for mail that is too short, too large (over 10 MB), unreadable, from a sender not on the allowlist, or that failed processing five times. Remove the label to have Murmur try that message again. Each check takes the 10 oldest unlabelled messages, so a backlog clears over several checks. Only the inbox is read: rescue newsletters from Spam, and don't archive them before they are labelled.
+Mail is never deleted or marked read. Handled messages get a Gmail label: `murmur-ingested`, or `murmur-skipped` for mail that is too short, too large (over 10 MB), unreadable, from a sender not on the allowlist, sent by Google itself (`@google.com` or `@accounts.google.com`, such as security alerts), or that failed processing five times. Remove the label to have Murmur try that message again. To ingest something Google sent, such as a Google Alert, forward it from another account. Each check takes the 10 oldest unlabelled messages, so a backlog clears over several checks. Only the inbox is read: rescue newsletters from Spam, and don't archive them before they are labelled.
 
 #### Webhook (needs a public URL)
 

@@ -25,6 +25,9 @@ MIN_NEWSLETTER_CHARS = 200
 _MAX_FORWARD_NOTE_CHARS = 2000
 _MAX_NESTED_FORWARDS = 5
 
+# Exact domains, so lookalikes such as notgoogle.com don't match.
+_GOOGLE_ACCOUNT_DOMAINS = {"google.com", "accounts.google.com"}
+
 
 @dataclass
 class InboundEmail:
@@ -123,6 +126,12 @@ def is_allowed_sender(sender: str, allowed: str) -> bool:
         return True
     address = sender_address(sender)
     return any(address.endswith(e) if e.startswith("@") else address == e for e in entries)
+
+
+def is_google_account_mail(sender: str) -> bool:
+    """Security alerts and setup reminders about the inbox's own Google account. Pass
+    the outer From header: a forwarded email is judged on who forwarded it."""
+    return sender_address(sender).rpartition("@")[2] in _GOOGLE_ACCOUNT_DOMAINS
 
 
 # --- HTML -> text -----------------------------------------------------------

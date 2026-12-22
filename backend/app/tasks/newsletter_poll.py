@@ -27,7 +27,7 @@ from app.services.newsletter_inbox import (
     fetch_unhandled,
     label_messages,
 )
-from app.services.newsletters import from_mime
+from app.services.newsletters import Newsletter, from_mime, is_google_account_mail
 from app.tasks.newsletter_ingest import screen_email, store_newsletter
 from app.tasks.processing import process_text_source
 
@@ -45,6 +45,14 @@ STALE_AFTER = timedelta(hours=1)
 _failed_attempts: Counter = Counter()  # by source id; a restart just grants more tries
 
 
+def _screen(raw: bytes) -> tuple[Optional[Newsletter], str]:
+    email = from_mime(raw)
+    # Checked here, not in screen_email: only a Gmail inbox gets mail about itself.
+    if is_google_account_mail(email.sender):
+        return None, "Google account email"
+    return screen_email(email)
+
+
 async def _process(source_id, body: str) -> bool:
     await process_text_source(str(source_id), body)  # records a failure on the source
     async with AsyncSessionLocal() as db:
@@ -60,7 +68,7 @@ async def _ingest(message: InboxMessage) -> tuple[str, Optional[str]]:
         return "skipped", SKIPPED_LABEL
     try:
         # Off the event loop: parsing megabytes of someone else's HTML is slow.
-        newsletter, reason = await asyncio.to_thread(lambda: screen_email(from_mime(message.raw)))
+        newsletter, reason = await asyncio.to_thread(_screen, message.raw)
     except Exception as e:
         newsletter, reason = None, f"unreadable ({type(e).__name__})"
     if newsletter is None:
