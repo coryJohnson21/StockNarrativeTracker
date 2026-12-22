@@ -135,6 +135,74 @@ export interface StockStories {
   stories: Story[];
 }
 
+export interface StorySource {
+  title: string | null;
+  channel: string | null;
+  type: string | null;
+  url: string | null;
+  mentioned_at: string;
+}
+
+/** A story in the cross-stock feed. Carries takeaways and sources in place of the
+ *  full member list. */
+export interface FeedStory extends Omit<Story, "members"> {
+  /** 0-100 ranking score. */
+  importance: number;
+  /** Hours from the first mention until the last new outlet joined; null for one outlet. */
+  spread_hours: number | null;
+  /** 0-1; null when unmeasured. */
+  novelty: number | null;
+  takeaways: string[];
+  sources: StorySource[];
+}
+
+export interface StoryFeedResponse {
+  window_days: number;
+  stories: FeedStory[];
+}
+
+export interface MarketIndicator {
+  label: string;
+  value: string;
+  change: string;
+  direction: -1 | 0 | 1;
+  /** Whether up is good news. False for yields, volatility and oil. */
+  directional: boolean;
+  date: string;
+}
+
+export interface SummaryStory {
+  ticker: string;
+  company_name: string | null;
+  headline: string;
+  takeaway: string | null;
+  channel_count: number;
+  excess_pct: number | null;
+}
+
+export interface SummaryEvent {
+  kind: "economic" | "earnings" | "holiday";
+  date: string;
+  /** Exact time with its UTC offset, when one is scheduled. */
+  at: string | null;
+  title: string;
+  detail: string | null;
+  ticker: string | null;
+  major: boolean;
+}
+
+export interface DailySummary {
+  date: string;
+  generated_at: string;
+  markets_as_of: string | null;
+  overview: string | null;
+  macro: string | null;
+  indicators: MarketIndicator[];
+  stories: SummaryStory[];
+  events: SummaryEvent[];
+  calendar_available: boolean;
+}
+
 export type AlertKind = "story" | "signal" | "label";
 export type AlertSeverity = "alert" | "watch";
 export type AlertScope = "all" | "watchlist";

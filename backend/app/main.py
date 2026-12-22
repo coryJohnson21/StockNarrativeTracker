@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine, Base, AsyncSessionLocal
-from app.routers import ingest, stocks, themes, sources, sec, watchlist, podcasts, reddit, research, insiders, x, alerts, stories
+from app.routers import ingest, stocks, themes, sources, sec, watchlist, podcasts, reddit, research, insiders, x, alerts, stories, summary
 from app.tasks.sec_scan import scan_all_sp500
 from app.tasks.podcast_poll import poll_all_feeds
 from app.tasks.reddit_poll import poll_all_subreddits
@@ -176,6 +176,7 @@ app.include_router(research.router, prefix="/api")
 app.include_router(insiders.router, prefix="/api")
 app.include_router(alerts.router, prefix="/api")
 app.include_router(stories.router, prefix="/api")
+app.include_router(summary.router, prefix="/api")
 
 
 @app.get("/api/health")
