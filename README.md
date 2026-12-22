@@ -130,6 +130,9 @@ npm run dev
 |--------|------|-------------|
 | POST | `/api/ingest/youtube` | Submit YouTube URL for processing |
 | POST | `/api/ingest/transcript` | Upload pre-transcribed text |
+| GET | `/api/onboarding/options` | Sectors to pick from, with each one's starter tickers and shows |
+| POST | `/api/onboarding` | Set up from `sectors` and/or `tickers`: watchlist, starter subscriptions, and a background backfill |
+| GET | `/api/onboarding/backfill/{job_id}` | Progress of that backfill |
 | GET | `/api/stocks/trending` | Trending stocks by momentum score |
 | GET | `/api/stocks/{ticker}/mentions` | All mentions for a stock |
 | GET | `/api/themes/trending` | Trending themes by momentum score |

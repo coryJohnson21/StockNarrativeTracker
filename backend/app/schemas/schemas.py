@@ -1,4 +1,4 @@
-from pydantic import BaseModel, HttpUrl, computed_field, field_validator
+from pydantic import BaseModel, Field, HttpUrl, computed_field, field_validator
 from typing import Optional, List
 from datetime import datetime, date
 from uuid import UUID
@@ -289,6 +289,53 @@ class PodcastEpisodeResponse(BaseModel):
 
 class PodcastFeedDetailResponse(PodcastFeedResponse):
     episodes: List[PodcastEpisodeResponse]
+
+
+# --- Onboarding ---
+
+class StarterFeedResponse(BaseModel):
+    label: str
+    url: str
+    source_type: str
+
+
+class StarterSectorResponse(BaseModel):
+    name: str
+    tickers: List[str]
+    feeds: List[StarterFeedResponse]
+
+
+class OnboardingOptionsResponse(BaseModel):
+    sectors: List[StarterSectorResponse]
+    general_feeds: List[StarterFeedResponse]
+
+
+class OnboardingRequest(BaseModel):
+    # Capped because each new ticker and show adds filings and episodes to the
+    # backfill, which is paid for in OpenAI calls.
+    sectors: List[str] = Field(default_factory=list, max_length=5)
+    tickers: List[str] = Field(default_factory=list, max_length=20)
+
+
+class OnboardingBackfillResponse(BaseModel):
+    status: str  # running | completed | skipped
+    job_id: Optional[str] = None
+    detail: Optional[str] = None
+    steps_total: int = 0
+    steps_done: int = 0
+    current_step: Optional[str] = None
+    sources_created: int = 0
+    failed_steps: List[str] = []
+
+
+class OnboardingResponse(BaseModel):
+    sectors: List[str]
+    tickers_added: List[str]
+    tickers_existing: List[str]
+    tickers_unresolved: List[str]
+    feeds_added: List[str]
+    feeds_existing: List[str]
+    backfill: OnboardingBackfillResponse
 
 
 # --- Reddit Feeds ---
