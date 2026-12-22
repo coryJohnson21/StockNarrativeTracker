@@ -32,6 +32,7 @@ from app.services.momentum import (
     MEDIA_CHANNEL_SOURCE_TYPES,
 )
 from app.services import market_data
+from app.services.mention_search import search_stock_mentions
 from app.services.calls import get_stock_calls, get_stock_call_summary
 from app.services.insiders import get_stock_insider_summary, get_stock_insider_transactions
 from app.config import settings
@@ -219,6 +220,18 @@ async def search_stocks(
             for s in stocks
         ]
     }
+
+
+@router.get("/mentions/search")
+async def search_mentions(
+    q: str = Query(..., min_length=1, max_length=200, description='Keywords; all must match. Use "quotes" for a phrase'),
+    days: int = Query(30, ge=1, le=365),
+    limit: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+):
+    """Keyword search over mentions of every stock, newest first, each with the
+    source it came from."""
+    return {"query": q, "window_days": days, "mentions": await search_stock_mentions(db, q, days=days, limit=limit)}
 
 
 @router.get("/{ticker}/mentions")
