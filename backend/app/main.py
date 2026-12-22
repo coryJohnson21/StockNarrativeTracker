@@ -9,6 +9,7 @@ from app.config import settings
 from app.database import engine, Base, AsyncSessionLocal
 from app.routers import ingest, stocks, themes, sources, sec, watchlist, podcasts, reddit, research, insiders, x, alerts
 from app.tasks.sec_scan import scan_all_sp500
+from app.tasks.exec_appearances import scan_executive_appearances
 from app.tasks.podcast_poll import poll_all_feeds
 from app.tasks.reddit_poll import poll_all_subreddits
 from app.tasks.x_poll import poll_all_x_feeds
@@ -70,6 +71,15 @@ async def _periodic_podcast_poll():
             await poll_all_feeds()
         except Exception:
             logger.exception("Periodic podcast poll failed")
+
+
+async def _periodic_exec_appearance_scan():
+    while True:
+        await asyncio.sleep(settings.exec_appearance_scan_interval_hours * 3600)
+        try:
+            await scan_executive_appearances()
+        except Exception:
+            logger.exception("Periodic executive appearance scan failed")
 
 
 async def _periodic_reddit_poll():
@@ -139,6 +149,8 @@ async def lifespan(app: FastAPI):
             asyncio.create_task(_periodic_market_data_refresh()),
             asyncio.create_task(_periodic_research_refresh()),
         ]
+        if settings.exec_appearance_scan_interval_hours > 0:
+            tasks.append(asyncio.create_task(_periodic_exec_appearance_scan()))
         logger.info("Auto-ingest enabled: periodic podcast/Reddit/X polling + market data + daily research refresh started")
     else:
         logger.info("Auto-ingest disabled (ENABLE_AUTO_INGEST not set); use on-demand endpoints")

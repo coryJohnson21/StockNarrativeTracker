@@ -235,6 +235,25 @@ class InsiderTransaction(Base):
     stock = relationship("Stock")
 
 
+class CompanyExecutive(Base):
+    """A key executive of a watchlist company, searched for by name in podcast
+    directories (see tasks/exec_appearances.py)."""
+    __tablename__ = "company_executives"
+    __table_args__ = (UniqueConstraint("stock_id", "name", name="uq_company_executives_stock_name"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    stock_id = Column(UUID(as_uuid=True), ForeignKey("stocks.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String(200), nullable=False)
+    role = Column(String(300))
+    # When the company's officer list was last fetched. NULL when that lookup failed
+    # and the name came only from captured speakers, so the next scan tries again.
+    refreshed_at = Column(DateTime)
+    last_searched_at = Column(DateTime)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    stock = relationship("Stock")
+
+
 class StockPrice(Base):
     """Daily closing price, the ground truth every narrative signal is tested against."""
     __tablename__ = "stock_prices"
