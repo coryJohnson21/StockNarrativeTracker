@@ -1,14 +1,16 @@
 """Turn an inbound (usually forwarded) newsletter email into clean text.
 
-Pure functions only: the webhook in routers/newsletters.py does the I/O. Two
-providers' payloads are understood, Postmark's inbound JSON and SendGrid's Inbound
-Parse form fields; both reduce to an InboundEmail.
+Pure functions only: the webhook (routers/newsletters.py) and the Gmail poller
+(tasks/newsletter_poll.py) do the I/O. Postmark's inbound JSON, SendGrid's Inbound
+Parse form fields and raw MIME messages all reduce to an InboundEmail.
 """
 import hashlib
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from email.parser import HeaderParser
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser, HeaderParser
 from email.utils import parseaddr, parsedate_to_datetime
 from typing import Mapping, Optional
 
@@ -68,6 +70,45 @@ def from_sendgrid(form: Mapping) -> InboundEmail:
         date=HeaderParser().parsestr(field("headers")).get("Date", "") or "",
         text=field("text"),
         html=field("html"),
+    )
+
+
+def _encodable(text: str) -> str:
+    """Undecodable header bytes surface as lone surrogates, which Postgres rejects."""
+    return text.encode("utf-8", "replace").decode()
+
+
+def _mime_header(message: EmailMessage, name: str) -> str:
+    try:
+        value = str(message[name] or "")
+    except Exception:  # the structured header parser raises assorted errors on garbage
+        value = next((str(v) for k, v in message.raw_items() if k.lower() == name.lower()), "")
+    return _encodable(re.sub(r"\s+", " ", value).strip())
+
+
+def _mime_text(part: EmailMessage) -> str:
+    payload = part.get_payload(decode=True) or b""
+    try:
+        text = payload.decode(part.get_content_charset() or "utf-8", "replace")
+    except (LookupError, ValueError):  # unknown or malformed charset name
+        text = payload.decode("utf-8", "replace")
+    return _encodable(text)
+
+
+def from_mime(raw: bytes) -> InboundEmail:
+    """A raw RFC 822 message, as fetched over IMAP. All inline text parts are joined,
+    because Apple Mail splits one HTML body around each inline image."""
+    message = BytesParser(policy=policy.default).parsebytes(raw)
+    parts: dict[str, list[str]] = {"text/plain": [], "text/html": []}
+    for part in message.walk():
+        if part.get_content_type() in parts and part.get_content_disposition() != "attachment":
+            parts[part.get_content_type()].append(_mime_text(part))
+    return InboundEmail(
+        sender=_mime_header(message, "From"),
+        subject=_mime_header(message, "Subject"),
+        date=_mime_header(message, "Date"),
+        text="\n".join(parts["text/plain"]),
+        html="\n".join(parts["text/html"]),
     )
 
 

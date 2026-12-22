@@ -87,13 +87,43 @@ alembic stamp head
 
 ### Newsletters by email
 
-Forward a newsletter to an inbound address and it is ingested like any other source (`source.type = "newsletter"`, counted under News). Forwarding headers and footers are stripped, and re-forwarding the same issue is a no-op.
+Newsletters are ingested like any other source (`source.type = "newsletter"`, counted under News). Forwarding headers and footers are stripped, and the same issue arriving twice is ingested once. All `NEWSLETTER_*` settings go in `backend/.env`.
+
+#### Gmail inbox (no public URL needed)
+
+Murmur reads a dedicated Gmail account over IMAP every 30 minutes (`NEWSLETTER_POLL_INTERVAL_MINUTES`).
+
+1. Create a new Gmail account just for newsletters. Everything in its inbox gets ingested, so don't use your own.
+2. Turn on 2-Step Verification for it: Google Account → Security.
+3. Create an app password at <https://myaccount.google.com/apppasswords>.
+4. Add both to `backend/.env`:
+
+   ```
+   NEWSLETTER_EMAIL=your-newsletter-inbox@gmail.com
+   NEWSLETTER_EMAIL_PASSWORD=<the 16-letter app password>
+   ```
+
+5. Restart the backend: `docker compose restart backend`.
+6. Subscribe to newsletters with that address, or forward them to it. Confirmation emails still have to be clicked in Gmail.
+
+Check now instead of waiting (this also works with `ENABLE_AUTO_INGEST` off, which stops the periodic check):
+
+```bash
+docker compose exec backend python -m app.tasks.newsletter_poll
+```
+
+Mail is never deleted or marked read. Handled messages get a Gmail label: `murmur-ingested`, or `murmur-skipped` for mail that is too short, too large (over 10 MB), unreadable, from a sender not on the allowlist, or that failed processing five times. Remove the label to have Murmur try that message again. Each check takes the 10 oldest unlabelled messages, so a backlog clears over several checks. Only the inbox is read: rescue newsletters from Spam, and don't archive them before they are labelled.
+
+#### Webhook (needs a public URL)
 
 1. Set `NEWSLETTER_WEBHOOK_SECRET` to a long random string of letters and digits. Without it the endpoint answers 503.
 2. In Postmark (inbound stream) or SendGrid (Inbound Parse, with "POST the raw, full MIME message" **off**), set the webhook URL to `https://murmur:<secret>@<your-host>/api/newsletters/inbound`. An `X-Webhook-Secret` header works too.
-3. Optionally set `NEWSLETTER_ALLOWED_SENDERS` (comma-separated addresses or `@domains`). A manual forward comes from your address; a mail filter's auto-forward keeps the newsletter's.
 
 The rest of the API has no authentication, so expose only `/api/newsletters/inbound` to the internet, not the whole backend.
+
+#### Who can submit
+
+Optionally set `NEWSLETTER_ALLOWED_SENDERS` (comma-separated addresses or `@domains`); it applies to both routes. A manual forward comes from your address; direct subscriptions and a mail filter's auto-forward keep the newsletter's. Empty accepts anyone who knows the address.
 
 ### Backend tests
 
