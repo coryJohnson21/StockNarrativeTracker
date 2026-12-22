@@ -8,6 +8,8 @@ import { CategoryToggle } from "@/components/CategoryToggle";
 import { LiveStatus } from "@/components/LiveStatus";
 import { TrendingStocksTable } from "@/components/TrendingStocksTable";
 import { TrendingThemesTable } from "@/components/TrendingThemesTable";
+import { StoryFeed } from "@/components/stories/StoryFeed";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { MediaChannel, SourceCategory } from "@/lib/api";
 
 const CATEGORY_BLURB: Record<string, string> = {
@@ -94,7 +96,20 @@ export default function DashboardPage() {
         </Button>
       </div>
 
-      <NarrativeSection />
+      <Tabs defaultValue="stories">
+        <TabsList className="h-8 rounded-sm p-0.5">
+          <TabsTrigger value="stories" className="h-7 py-0 text-[12px]">Stories</TabsTrigger>
+          <TabsTrigger value="trending" className="h-7 py-0 text-[12px]">Stocks &amp; themes</TabsTrigger>
+        </TabsList>
+        {/* Stays mounted so a look at the tables doesn't refetch the feed or reset
+            its window. */}
+        <TabsContent value="stories" forceMount className="mt-4 data-[state=inactive]:hidden">
+          <StoryFeed />
+        </TabsContent>
+        <TabsContent value="trending" className="mt-4">
+          <NarrativeSection />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

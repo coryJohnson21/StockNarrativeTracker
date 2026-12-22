@@ -135,6 +135,32 @@ export interface StockStories {
   stories: Story[];
 }
 
+export interface StorySource {
+  title: string | null;
+  channel: string | null;
+  type: string | null;
+  url: string | null;
+  mentioned_at: string;
+}
+
+/** A story in the cross-stock feed. Carries takeaways and sources in place of the
+ *  full member list. */
+export interface FeedStory extends Omit<Story, "members"> {
+  /** 0-100 ranking score. */
+  importance: number;
+  /** Hours from the first mention until the last new outlet joined; null for one outlet. */
+  spread_hours: number | null;
+  /** 0-1; null when unmeasured. */
+  novelty: number | null;
+  takeaways: string[];
+  sources: StorySource[];
+}
+
+export interface StoryFeedResponse {
+  window_days: number;
+  stories: FeedStory[];
+}
+
 export type AlertKind = "story" | "signal" | "label";
 export type AlertSeverity = "alert" | "watch";
 export type AlertScope = "all" | "watchlist";
