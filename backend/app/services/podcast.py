@@ -1,5 +1,7 @@
 import asyncio
 import os
+from datetime import datetime
+
 import feedparser
 import httpx
 from app.config import settings
@@ -35,6 +37,41 @@ async def search_podcasts(query: str, limit: int = 10) -> list[dict]:
             }
         )
     return results
+
+
+async def search_episodes(query: str, limit: int = 200) -> list[dict]:
+    """Search individual episodes across every show in Apple's directory. Results come
+    back by relevance, not date, so callers wanting recent ones should ask for many
+    and filter. Episodes without an audio URL or release date are dropped."""
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        response = await client.get(
+            ITUNES_SEARCH_URL,
+            params={"term": query, "media": "podcast", "entity": "podcastEpisode", "limit": limit},
+        )
+        response.raise_for_status()
+        data = response.json()
+
+    episodes = []
+    for entry in data.get("results", []):
+        try:
+            published_at = datetime.strptime(entry["releaseDate"], "%Y-%m-%dT%H:%M:%SZ")
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not entry.get("episodeUrl"):
+            continue
+        millis = entry.get("trackTimeMillis")
+        episodes.append(
+            {
+                "url": entry["episodeUrl"],
+                "title": entry.get("trackName") or "Untitled episode",
+                "show": entry.get("collectionName"),
+                "feed_url": entry.get("feedUrl"),
+                "description": entry.get("description") or entry.get("shortDescription") or "",
+                "published_at": published_at,
+                "duration_seconds": millis // 1000 if millis else None,
+            }
+        )
+    return episodes
 
 
 def _parse_itunes_duration(raw: str) -> int | None:

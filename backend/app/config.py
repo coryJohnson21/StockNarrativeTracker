@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     sec_scan_interval_hours: int = 24
     podcast_poll_interval_minutes: int = 60
     reddit_poll_interval_minutes: int = 120
+    # How often to search podcast directories for watchlist executives (part of
+    # auto-ingest). 0 turns the scheduled search off.
+    exec_appearance_scan_interval_hours: int = 24
     # Set ENABLE_AUTO_INGEST=true in .env to allow periodic podcast/Reddit
     # polling + market data refresh. Defaults to false to avoid unexpected spend.
     enable_auto_ingest: bool = False

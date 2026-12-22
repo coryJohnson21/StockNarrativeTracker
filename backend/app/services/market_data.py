@@ -85,8 +85,8 @@ async def fetch_price_history(ticker: str, range_: str = "6mo", interval: str = 
     return points
 
 
-async def fetch_market_data(ticker: str) -> Optional[MarketData]:
-    """Fetch live price + fundamentals from Yahoo Finance's unofficial APIs."""
+async def _fetch_quote_summary(ticker: str, modules: str) -> Optional[dict]:
+    """The requested quoteSummary modules for a ticker, or None if unavailable."""
     # Yahoo Finance uses a dash for share classes (BRK-B), not the dot S&P's own
     # constituent lists use (BRK.B) -- querying with the dot silently returns an
     # all-null result rather than an error, so multi-class tickers would otherwise
@@ -100,7 +100,7 @@ async def fetch_market_data(ticker: str) -> Optional[MarketData]:
 
         response = await client.get(
             QUOTE_SUMMARY_URL.format(ticker=ticker),
-            params={"modules": MODULES, "crumb": crumb},
+            params={"modules": modules, "crumb": crumb},
             headers=_HEADERS,
             cookies=cookies,
             timeout=15.0,
@@ -110,10 +110,31 @@ async def fetch_market_data(ticker: str) -> Optional[MarketData]:
         return None
 
     results = response.json().get("quoteSummary", {}).get("result")
-    if not results:
+    return results[0] if results else None
+
+
+async def fetch_company_officers(ticker: str) -> Optional[dict]:
+    """The company's name and its officers as Yahoo lists them, or None if the lookup
+    failed: {"company_name", "officers": [{"name", "title"}]}. Funds have no officers."""
+    data = await _fetch_quote_summary(ticker, "assetProfile,price")
+    if data is None:
+        return None
+    return {
+        "company_name": (data.get("price") or {}).get("longName"),
+        "officers": [
+            {"name": o["name"], "title": o.get("title")}
+            for o in (data.get("assetProfile") or {}).get("companyOfficers") or []
+            if o.get("name")
+        ],
+    }
+
+
+async def fetch_market_data(ticker: str) -> Optional[MarketData]:
+    """Fetch live price + fundamentals from Yahoo Finance's unofficial APIs."""
+    data = await _fetch_quote_summary(ticker, MODULES)
+    if data is None:
         return None
 
-    data = results[0]
     summary_detail = data.get("summaryDetail", {})
     key_stats = data.get("defaultKeyStatistics", {})
     profile = data.get("assetProfile", {})

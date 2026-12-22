@@ -43,7 +43,7 @@ def is_executive_role(role: Optional[str]) -> bool:
     return bool(role) and not _PAST_ROLE_RE.search(role) and bool(_EXECUTIVE_ROLE_RE.search(role))
 
 
-def _company_key(name: Optional[str]) -> tuple[str, ...]:
+def company_key(name: Optional[str]) -> tuple[str, ...]:
     words = re.findall(r"[a-z0-9]+", (name or "").lower().replace("'", ""))
     return tuple(w for w in words if w not in _COMPANY_NOISE)
 
@@ -51,8 +51,8 @@ def _company_key(name: Optional[str]) -> tuple[str, ...]:
 def same_company(a: Optional[str], b: Optional[str]) -> bool:
     """Whether two names are the same company, ignoring legal suffixes. Deliberately
     not a prefix match: "Apple" is not "Apple Hospitality"."""
-    key = _company_key(a)
-    return bool(key) and key == _company_key(b)
+    key = company_key(a)
+    return bool(key) and key == company_key(b)
 
 
 def is_executive_remark(speaker: Optional[dict], ticker: str, *company_names: Optional[str]) -> bool:
