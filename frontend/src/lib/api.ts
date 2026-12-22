@@ -1,4 +1,4 @@
-import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay, FilingFeed, PeriodicForm, StockStories, AlertList, AlertKind, AlertScope, UnreadCounts } from "@/types";
+import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay, FilingFeed, PeriodicForm, StockStories, AlertList, AlertKind, AlertScope, UnreadCounts, OnboardingOptions, OnboardingResult, OnboardingBackfill } from "@/types";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -290,6 +290,23 @@ export async function searchPodcasts(query: string): Promise<{ results: PodcastS
 
 export async function resolveYoutubeChannel(url: string): Promise<YoutubeChannelResolution> {
   return apiFetch(`/api/podcasts/resolve-youtube-channel?url=${encodeURIComponent(url)}`);
+}
+
+// --- Onboarding ---
+
+export async function getOnboardingOptions(): Promise<OnboardingOptions> {
+  return apiFetch("/api/onboarding/options");
+}
+
+export async function startOnboarding(picks: {
+  sectors: string[];
+  tickers: string[];
+}): Promise<OnboardingResult> {
+  return apiFetch("/api/onboarding", { method: "POST", body: JSON.stringify(picks) });
+}
+
+export async function getOnboardingBackfill(jobId: string): Promise<OnboardingBackfill> {
+  return apiFetch(`/api/onboarding/backfill/${jobId}`);
 }
 
 // --- Reddit Feeds ---
