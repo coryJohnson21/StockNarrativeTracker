@@ -393,14 +393,13 @@ async def refresh_price_history(db: AsyncSession, full: bool = False) -> dict:
     return {"stocks_fetched": fetched, "rows": rows, "failed": failed}
 
 
-async def load_price_series(db: AsyncSession, stock_ids: list) -> dict:
+async def load_price_series(db: AsyncSession, stock_ids: list, since: Optional[date] = None) -> dict:
     if not stock_ids:
         return {}
-    rows = (
-        await db.execute(
-            select(StockPrice.stock_id, StockPrice.date, StockPrice.close).where(StockPrice.stock_id.in_(stock_ids))
-        )
-    ).all()
+    q = select(StockPrice.stock_id, StockPrice.date, StockPrice.close).where(StockPrice.stock_id.in_(stock_ids))
+    if since is not None:
+        q = q.where(StockPrice.date >= since)
+    rows = (await db.execute(q)).all()
     grouped: dict = defaultdict(list)
     for sid, d, c in rows:
         grouped[sid].append((d, c))
