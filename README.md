@@ -85,6 +85,16 @@ alembic stamp head
 - **Reloads kill background jobs.** The dev server runs `uvicorn --reload`; saving any backend file while an ingest is running makes uvicorn wait for that job before restarting (the API stops answering) or, if the worker is killed, leaves sources stuck in `pending`/`processing`. Recover with `docker compose exec backend python -m app.tasks.reprocess_stuck`. For a long backfill, run it as a detached process rather than through an endpoint.
 - **Reddit** blocks `www.reddit.com/*.json` for non-browser clients; the client uses `api.reddit.com`, which serves the same JSON to a descriptive User-Agent.
 
+### Newsletters by email
+
+Forward a newsletter to an inbound address and it is ingested like any other source (`source.type = "newsletter"`, counted under News). Forwarding headers and footers are stripped, and re-forwarding the same issue is a no-op.
+
+1. Set `NEWSLETTER_WEBHOOK_SECRET` to a long random string of letters and digits. Without it the endpoint answers 503.
+2. In Postmark (inbound stream) or SendGrid (Inbound Parse, with "POST the raw, full MIME message" **off**), set the webhook URL to `https://murmur:<secret>@<your-host>/api/newsletters/inbound`. An `X-Webhook-Secret` header works too.
+3. Optionally set `NEWSLETTER_ALLOWED_SENDERS` (comma-separated addresses or `@domains`). A manual forward comes from your address; a mail filter's auto-forward keeps the newsletter's.
+
+The rest of the API has no authentication, so expose only `/api/newsletters/inbound` to the internet, not the whole backend.
+
 ### Backend tests
 
 ```bash
@@ -130,6 +140,7 @@ npm run dev
 |--------|------|-------------|
 | POST | `/api/ingest/youtube` | Submit YouTube URL for processing |
 | POST | `/api/ingest/transcript` | Upload pre-transcribed text |
+| POST | `/api/newsletters/inbound` | Inbound-email webhook for forwarded newsletters (Postmark or SendGrid) |
 | GET | `/api/stocks/trending` | Trending stocks by momentum score |
 | GET | `/api/stocks/{ticker}/mentions` | All mentions for a stock |
 | GET | `/api/themes/trending` | Trending themes by momentum score |

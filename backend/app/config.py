@@ -39,6 +39,14 @@ class Settings(BaseSettings):
     # ever returns genuinely new posts, so a generous ceiling costs nothing extra
     # while stopping a busy account's backlog from being truncated.
     x_max_results: int = 50
+    # Shared secret for POST /api/newsletters/inbound, sent by the inbound-email
+    # provider as the HTTP Basic password or an X-Webhook-Secret header. The endpoint
+    # refuses everything while this is unset.
+    newsletter_webhook_secret: str = ""
+    # Comma-separated From addresses or @domains allowed to submit newsletters; empty
+    # accepts anyone who knows the inbound address. A manual forward comes from you,
+    # but a mail filter's auto-forward keeps the newsletter's own From address.
+    newsletter_allowed_senders: str = ""
 
     @property
     def has_x(self) -> bool:
