@@ -10,7 +10,14 @@ from sqlalchemy import select, delete
 
 from app.database import AsyncSessionLocal
 from app.models.models import Source, Transcript, Stock, Theme, StockMention, ThemeMention, StockCall
-from app.services.youtube import download_audio, get_video_info, get_captions, parse_video_metadata
+from app.services.youtube import (
+    download_audio,
+    get_captions,
+    get_video_info,
+    is_unfinished_stream,
+    is_upcoming_error,
+    parse_video_metadata,
+)
 from app.services.transcription import transcribe_audio
 from app.services.extraction import extract_from_transcript, extract_filing_details
 from app.services.symbols import resolve_symbol
@@ -91,6 +98,17 @@ async def _get_or_create_theme(db: AsyncSession, name: str) -> Theme:
     return theme
 
 
+async def _defer_live_source(db: AsyncSession, source: Source) -> None:
+    """Put a live event that isn't over yet back to pending. The flag is what
+    podcast_poll.retry_live_sources looks for, so each poll tries it again."""
+    logger.info("Source %s is a live event that hasn't finished; deferring", source.id)
+    source.status = "pending"
+    source.error_message = None
+    source.source_metadata = {**(source.source_metadata or {}), "awaiting_live": True}
+    source.updated_at = datetime.utcnow()
+    await db.commit()
+
+
 async def process_youtube_source(source_id: str) -> None:
     """Full pipeline: get metadata -> get transcript (YouTube's own captions when
     available, else download + Whisper) -> extract -> embed -> score."""
@@ -108,7 +126,16 @@ async def process_youtube_source(source_id: str) -> None:
         try:
             # Step 1: Metadata (also carries the caption track listing, so this is
             # always fetched even if title/duration were already set on retry).
-            info = await get_video_info(source.url)
+            try:
+                info = await get_video_info(source.url)
+            except Exception as e:
+                if not is_upcoming_error(e):
+                    raise
+                await _defer_live_source(db, source)
+                return
+            if is_unfinished_stream(info):
+                await _defer_live_source(db, source)
+                return
             # Fill whatever the poller didn't know. Feed-created sources arrive with
             # a title but no duration, and the Whisper cap below needs the duration.
             meta = parse_video_metadata(info)
