@@ -28,6 +28,7 @@ from app.services.extraction import _create_with_retry
 from app.services.momentum import scored_source_filter
 from app.services.narratives import cosine_similarity
 from app.services.research import BENCHMARK_TICKER, PriceSeries, load_price_series
+from app.services.speakers import speaker_payload
 
 logger = logging.getLogger(__name__)
 
@@ -434,6 +435,13 @@ async def load_story_cards(db: AsyncSession, story_ids: list, member_limit: int 
             .join(Source, StockMention.source_id == Source.id)
             .where(StockMention.story_id.in_(story_ids), scored_source_filter())
             .order_by(StockMention.mentioned_at)
+            # Appended, and read by name, so the positional reads below don't shift.
+            .add_columns(
+                StockMention.speaker_name,
+                StockMention.speaker_role,
+                StockMention.speaker_company,
+                StockMention.is_executive_remark,
+            )
         )
     ).all()
     members: dict = {}
@@ -487,6 +495,7 @@ async def load_story_cards(db: AsyncSession, story_ids: list, member_limit: int 
                     "channel": channel_key(r[6], r[7]),
                     "type": r[7],
                     "url": r[8],
+                    "speaker": speaker_payload(r),
                 }
                 for r in rows[:member_limit]
             ],

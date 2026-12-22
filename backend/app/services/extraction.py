@@ -3,6 +3,7 @@ import json
 import re
 import openai
 from app.config import settings
+from app.services.speakers import clean_speaker
 
 _RETRY_SECONDS_RE = re.compile(r"try again in ([\d.]+)s")
 
@@ -159,6 +160,7 @@ Post:
 EXTRACTION_PROMPT = """You are a senior financial analyst reviewing a financial media transcript. Your job is thorough extraction — completeness matters more than brevity.
 
 Source: {title}
+Episode or document title: {episode_title}
 
 Step 1 — Before writing any JSON, read the full transcript and make a mental list of EVERY company or stock ticker mentioned anywhere, even once in passing.
 
@@ -169,7 +171,8 @@ Step 2 — Return a JSON object with EXACTLY this structure (no extra fields):
       "ticker": "NVDA",
       "company": "NVIDIA Corporation",
       "sentiment": 75,
-      "context": "1-2 sentence paraphrase of what was specifically said about this stock"
+      "context": "1-2 sentence paraphrase of what was specifically said about this stock",
+      "speaker": {{"name": "Jensen Huang", "role": "CEO", "company": "NVIDIA Corporation"}}
     }}
   ],
   "themes": [
@@ -196,6 +199,14 @@ STOCKS FIELD — this is the most important field. Rules:
   - Infer tickers from company names: "Alphabet" → GOOGL, "Meta" → META, "Advanced Micro" or "AMD" → AMD, "Micron" → MU, "FedEx" → FDX, "IBM" → IBM, "Tesla" → TSLA
   - A stock appearing 3 times and one appearing once both belong in the array
   - Do NOT limit to the "main" story — capture everything
+
+SPEAKER FIELD — the person who, in this source, makes the remark paraphrased in context:
+  - Only name someone the transcript or title identifies (an introduction, a sign-off, being addressed by name). Never guess from style or from who usually appears on the show
+  - If several people discuss the stock, use the one whose remark the context paraphrases; prefer an executive of that company if one speaks
+  - Someone being quoted or reported on is NOT the speaker: when an anchor says "Jensen Huang said demand is strong", the speaker is the anchor
+  - role is their current job ("CEO", "Anchor", "Analyst", "Portfolio Manager"); say "Former CEO" for a past one
+  - company is their employer. If that is the stock being mentioned, write it exactly as in that stock's company field
+  - Use null for any part that is not stated, and "speaker": null when nobody is identified
 
 TICKER FORMAT — always use the official US exchange ticker symbol:
   - Johnson & Johnson / J&J → JNJ
@@ -252,11 +263,14 @@ async def extract_from_transcript(
     title: str = "",
     known_themes: list[str] | None = None,
     *,
+    episode_title: str = "",
     short_form: bool = False,
 ) -> dict:
     """Use GPT-4o to extract stocks, themes, and generate summary. known_themes is the
     user's current tracked-theme list, passed in so extraction stays aligned with what
-    they've asked to follow rather than drifting into ad hoc naming.
+    they've asked to follow rather than drifting into ad hoc naming. `title` is the
+    show or channel; `episode_title` often names the guest, which is how a speaker
+    who is never introduced in the audio gets identified.
 
     `short_form` switches to the social-post prompt: a single X post is a few hundred
     characters with one claim, so the transcript prompt's 12-sentence summary and
@@ -275,6 +289,7 @@ async def extract_from_transcript(
     else:
         content = EXTRACTION_PROMPT.format(
             title=title or "Financial Media Content",
+            episode_title=episode_title or "(none)",
             transcript=truncated,
             themes=themes_str,
         )
@@ -322,6 +337,7 @@ def _sanitize_extraction(result: dict) -> dict:
                     "company": str(s.get("company", ""))[:200],
                     "sentiment": _clamp_sentiment(s.get("sentiment", 0)),
                     "context": str(s.get("context", ""))[:300],
+                    "speaker": clean_speaker(s.get("speaker")),
                 }
             )
 

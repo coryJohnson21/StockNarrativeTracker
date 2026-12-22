@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import { SentimentBadge } from "@/components/SentimentBadge";
+import { SpeakerLine } from "@/components/SpeakerLine";
 import { cn } from "@/lib/utils";
 import { directionClass, formatDay, formatStamp, signedPct, spreadPhrase } from "@/lib/stories";
 import type { Story, StoryKind, StoryMember, StoryPriceReaction } from "@/types";
@@ -94,6 +95,7 @@ function CoverageList({ members, total }: { members: StoryMember[]; total: numbe
               </a>
             )}
           </div>
+          <SpeakerLine speaker={m.speaker} />
           {m.context && <p className="mt-0.5 leading-snug text-foreground/85">{m.context}</p>}
         </li>
       ))}
@@ -125,6 +127,8 @@ export function StoryCoverageToggle({ story }: { story: Story }) {
 
 /** One story as a row on the stock page. */
 export function StoryCard({ story }: { story: Story }) {
+  // An executive speaking is worth seeing without opening the timeline.
+  const executive = story.members.find((m) => m.speaker?.first_hand)?.speaker;
   return (
     <li className="flex gap-3 py-3 text-sm first:pt-0 last:pb-0">
       <div className="w-14 shrink-0 text-center">
@@ -138,6 +142,7 @@ export function StoryCard({ story }: { story: Story }) {
           <p className="font-medium leading-snug">{story.headline}</p>
           <StoryKindTag kind={story.kind} />
         </div>
+        <SpeakerLine speaker={executive} />
         <StorySpread story={story} />
         <StoryPrice price={story.price} />
         <StoryCoverageToggle story={story} />
