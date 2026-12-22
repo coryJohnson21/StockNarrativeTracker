@@ -132,6 +132,7 @@ npm run dev
 | POST | `/api/ingest/transcript` | Upload pre-transcribed text |
 | GET | `/api/stocks/trending` | Trending stocks by momentum score |
 | GET | `/api/stocks/{ticker}/mentions` | All mentions for a stock |
+| GET | `/api/stocks/mentions/search` | Keyword search over mentions of every stock (`q`, `days`, `limit`) |
 | GET | `/api/themes/trending` | Trending themes by momentum score |
 | GET | `/api/themes/{name}/mentions` | All mentions for a theme |
 | GET | `/api/sources` | List all ingested sources |
@@ -152,6 +153,8 @@ npm run dev
 | GET | `/api/themes/{name}/index` | Equal-weight basket index of a theme's co-mentioned stocks vs. weekly narrative, with lead/lag (`days`) |
 
 Full interactive docs at: `http://localhost:8000/docs`
+
+To query Murmur from Claude, see the read-only MCP server in [`mcp/`](mcp/README.md).
 
 ## Momentum Score (0–100)
 

@@ -1,0 +1,3 @@
+# Separate from backend/requirements.txt: the SDK needs a newer pydantic than the backend pins.
+mcp>=1.10,<2
+httpx>=0.27,<1
