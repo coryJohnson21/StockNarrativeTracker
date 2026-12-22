@@ -11,6 +11,7 @@ from app.routers import ingest, stocks, themes, sources, sec, watchlist, podcast
 from app.routers import newsletters
 from app.tasks.sec_scan import scan_all_sp500
 from app.tasks.podcast_poll import poll_all_feeds
+from app.tasks.newsletter_poll import poll_newsletters
 from app.tasks.reddit_poll import poll_all_subreddits
 from app.tasks.x_poll import poll_all_x_feeds
 from app.models.models import RedditFeed
@@ -91,6 +92,16 @@ async def _periodic_x_poll():
             logger.exception("Periodic X poll failed")
 
 
+async def _periodic_newsletter_poll():
+    # Check on demand with: python -m app.tasks.newsletter_poll
+    while True:
+        await asyncio.sleep(settings.newsletter_poll_interval_minutes * 60)
+        try:
+            await poll_newsletters()
+        except Exception:
+            logger.exception("Periodic newsletter poll failed")
+
+
 async def _periodic_market_data_refresh():
     from app.services.momentum import refresh_market_data_cache
     while True:
@@ -140,6 +151,9 @@ async def lifespan(app: FastAPI):
             asyncio.create_task(_periodic_market_data_refresh()),
             asyncio.create_task(_periodic_research_refresh()),
         ]
+        if settings.has_newsletter_inbox:
+            tasks.append(asyncio.create_task(_periodic_newsletter_poll()))
+            logger.info("Newsletter inbox polling enabled: every %d min", settings.newsletter_poll_interval_minutes)
         logger.info("Auto-ingest enabled: periodic podcast/Reddit/X polling + market data + daily research refresh started")
     else:
         logger.info("Auto-ingest disabled (ENABLE_AUTO_INGEST not set); use on-demand endpoints")

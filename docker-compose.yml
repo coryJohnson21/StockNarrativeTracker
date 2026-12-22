@@ -31,9 +31,8 @@ services:
       # most non-residential IPs.
       REDDIT_CLIENT_ID: ${REDDIT_CLIENT_ID:-}
       REDDIT_CLIENT_SECRET: ${REDDIT_CLIENT_SECRET:-}
-      # Newsletter webhook (see README). Unset secret = the endpoint is off.
-      NEWSLETTER_WEBHOOK_SECRET: ${NEWSLETTER_WEBHOOK_SECRET:-}
-      NEWSLETTER_ALLOWED_SENDERS: ${NEWSLETTER_ALLOWED_SENDERS:-}
+      # NEWSLETTER_* settings are read from backend/.env (see README). Don't pass them
+      # through here: an unset one would arrive as "" and override that file.
     depends_on:
       db:
         condition: service_healthy
