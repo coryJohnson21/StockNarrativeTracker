@@ -30,6 +30,17 @@ def _captions(**info):
     return asyncio.run(youtube.get_captions(info))
 
 
+def test_automatic_captions_keep_the_space_between_lines():
+    raw = json.dumps({"events": [
+        {"tStartMs": 0},
+        {"segs": [{"utf8": "the bullish"}, {"utf8": " narrative"}, {"utf8": " has"}]},
+        {"segs": [{"utf8": "\n"}]},
+        {"segs": [{"utf8": "worked for\na long"}, {"utf8": " time"}]},
+        {"segs": [{"utf8": "and"}]},
+    ]})
+    assert youtube._parse_json3(raw) == "the bullish narrative has worked for a long time and"
+
+
 def test_original_captions_win_over_a_translated_dub(fetched):
     auto = {"en": _track("dub", tlang="en"), "en-orig": _track("original")}
     assert _captions(automatic_captions=auto) == TEXT.strip()

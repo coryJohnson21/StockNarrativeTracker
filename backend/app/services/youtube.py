@@ -59,15 +59,10 @@ def _parse_vtt(raw: str) -> str:
 
 def _parse_json3(raw: str) -> str:
     """Parse YouTube's json3 caption format -- a flat list of timed word/phrase
-    segments, not the rolling display window vtt uses, so no dedup needed."""
-    data = json.loads(raw)
-    parts = []
-    for event in data.get("events", []):
-        for seg in event.get("segs", []):
-            text = seg.get("utf8", "")
-            if text and text != "\n":
-                parts.append(text)
-    return "".join(parts).replace("\n", " ").strip()
+    segments, not the rolling display window vtt uses, so no dedup needed. Each event
+    is a line whose first word has no leading space, so lines are joined with one."""
+    lines = ("".join(seg.get("utf8", "") for seg in event.get("segs", [])) for event in json.loads(raw).get("events", []))
+    return " ".join(" ".join(lines).split())
 
 
 def _is_translated(track: list) -> bool:
