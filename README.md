@@ -210,6 +210,22 @@ The stock page's **Stories** panel shows each story with who reported it first, 
 
 Each alert has a unique `dedupe_key`, so evaluators can run as often as they like. To group mentions ingested before this existed, run detached: `docker compose exec -d backend python -m app.tasks.backfill_stories --days 30` (`--ticker`, `--reset`, `--no-model` available).
 
+### Morning brief email
+
+Each weekday morning Murmur can email up to eight short cards covering what it learned since the last brief (Monday's covers the weekend): new or spreading stories, watchlist signal changes, notable unscheduled insider trades, and new 10-Q/10-K filings from watchlist names or with a guidance change. `gpt-4o` writes the prose; the figures listed under each card are filled in by code. Nothing notable means no email. Add to `backend/.env`:
+
+```bash
+ENABLE_MORNING_BRIEF=true
+MORNING_BRIEF_TIME=07:00                  # with MORNING_BRIEF_TIMEZONE, default America/New_York
+APP_BASE_URL=http://localhost:3000        # where links in the email point
+EMAIL_FROM=brief@yourdomain.com
+EMAIL_TO=you@example.com
+EMAIL_PROVIDER=resend                     # needs RESEND_API_KEY
+# EMAIL_PROVIDER=smtp                     # needs SMTP_HOST; SMTP_PORT (587), SMTP_USERNAME, SMTP_PASSWORD
+```
+
+Preview it without sending: `docker compose exec backend python -m app.tasks.morning_brief` (one `gpt-4o` call). Add `--send` to email it now. The backend has to be running at the send time; if the machine was asleep, the brief goes out when it wakes.
+
 ### Who is actually right?
 
 Every explicit buy/sell/avoid call from a **media** source is judged against the stock's SPY-excess return over the next 20 trading days (hold and watch take no side and aren't scored; SEC filings never produce calls — a company's own 10-Q is not a recommendation). Calls are grouped by channel — the podcast, YouTube channel, or subreddit, falling back to source type — and each channel gets a **reliability weight** of `0.5 + shrunk hit rate`, where the hit rate is pulled toward a coin flip by ten pseudo-calls. A channel with no record is exactly 1.0; one that's right 70% of the time over a real sample is about 1.2; 3-for-3 is about 1.1, because three lucky calls aren't skill. That weight multiplies the channel's mentions in the live momentum score, so a bullish take from a source with a good record counts for more than the same words from one that's usually wrong. It is deliberately *not* used in the point-in-time snapshots — a track record is built from outcomes that happen after each snapshot day, and using it there would be look-ahead bias.
