@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CategoryToggle } from "@/components/CategoryToggle";
+import { DailySummary } from "@/components/DailySummary";
 import { LiveStatus } from "@/components/LiveStatus";
 import { TrendingStocksTable } from "@/components/TrendingStocksTable";
 import { TrendingThemesTable } from "@/components/TrendingThemesTable";
@@ -96,14 +97,16 @@ export default function DashboardPage() {
         </Button>
       </div>
 
+      <DailySummary />
+
       <Tabs defaultValue="stories">
-        <TabsList className="h-8 rounded-sm p-0.5">
-          <TabsTrigger value="stories" className="h-7 py-0 text-[12px]">Stories</TabsTrigger>
-          <TabsTrigger value="trending" className="h-7 py-0 text-[12px]">Stocks &amp; themes</TabsTrigger>
+        <TabsList className="h-9 rounded-lg bg-muted/60 p-1">
+          <TabsTrigger value="stories" className="h-7 py-0 text-[13px]">Stories</TabsTrigger>
+          <TabsTrigger value="trending" className="h-7 py-0 text-[13px]">Stocks &amp; themes</TabsTrigger>
         </TabsList>
         {/* Stays mounted so a look at the tables doesn't refetch the feed or reset
             its window. */}
-        <TabsContent value="stories" forceMount className="mt-4 data-[state=inactive]:hidden">
+        <TabsContent value="stories" forceMount className="mt-6 data-[state=inactive]:hidden">
           <StoryFeed />
         </TabsContent>
         <TabsContent value="trending" className="mt-4">

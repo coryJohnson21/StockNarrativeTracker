@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import { ChevronRight, ExternalLink } from "lucide-react";
-import { SentimentBadge } from "@/components/SentimentBadge";
-import { cn } from "@/lib/utils";
+import { cn, formatSentiment } from "@/lib/utils";
 import {
   directionClass,
   formatDay,
@@ -15,58 +14,65 @@ import {
   signedPct,
   spreadPhrase,
 } from "@/lib/stories";
-import { StoryKindTag } from "./StoryCard";
 import type { FeedStory } from "@/types";
 
 const INLINE_OUTLETS = 4;
 
-/** "Spread to 4 outlets within 6h · NVDA +3.2% vs SPY · novelty high". Anything
- *  unmeasured is left out rather than shown as a zero. */
-function WhyItMatters({ story }: { story: FeedStory }) {
-  const spread = spreadPhrase(story.first_seen, story.spread_hours);
+/** The stock's move since the story broke, net of SPY when that's known. */
+function PriceMove({ story }: { story: FeedStory }) {
   const { price } = story;
   const excess = price?.since_excess_pct;
   const move = excess ?? price?.since_pct;
-  const novelty = noveltyLevel(story.novelty);
+  if (!price || move == null) return null;
+  return (
+    <p
+      className="shrink-0 text-xs text-muted-foreground"
+      title={`Since the last close before the first report, through ${formatDay(price.as_of)}`}
+    >
+      <span className={cn("text-sm font-medium tabular-nums", directionClass(move))}>{signedPct(move)}</span>{" "}
+      {excess != null ? "vs SPY" : "since first report"}
+    </p>
+  );
+}
 
-  const parts: React.ReactNode[] = [
-    story.channel_count > 1 ? (
-      <>
-        Spread to <span className="font-mono tabular-nums">{story.channel_count}</span> outlets{spread && ` ${spread}`}
-      </>
-    ) : (
-      "One outlet so far"
-    ),
-  ];
-  if (price && move != null) {
-    parts.push(
-      <span title={`Since the last close before the first report, through ${formatDay(price.as_of)}`}>
-        <span className="font-mono">{story.ticker}</span>{" "}
-        <span className={cn("font-mono font-medium tabular-nums", directionClass(move))}>{signedPct(move)}</span>
-        {excess != null ? " vs SPY" : " since first report"}
-      </span>
-    );
+/** "Spread to 4 outlets within 6h · High novelty". Says nothing for a single outlet
+ *  with no novelty score: the source line already names it. */
+function Reach({ story }: { story: FeedStory }) {
+  const spread = spreadPhrase(story.first_seen, story.spread_hours);
+  const novelty = noveltyLevel(story.novelty);
+  const parts: React.ReactNode[] = [];
+  if (story.channel_count > 1) {
+    parts.push(`Spread to ${story.channel_count} outlets${spread ? ` ${spread}` : ""}`);
   }
   if (novelty) {
     parts.push(
       <span title={`Novelty ${story.novelty!.toFixed(2)}: how different this is from earlier coverage of ${story.ticker}`}>
-        novelty {novelty}
+        {novelty[0].toUpperCase() + novelty.slice(1)} novelty
       </span>
     );
   }
-
+  if (parts.length === 0) return null;
   return (
-    <div className="border-l-2 border-primary/60 pl-2.5">
-      <p className="text-[10px] uppercase tracking-wide text-primary">Why it matters</p>
-      <p className="text-[13px] leading-snug text-foreground/90">
-        {parts.map((part, i) => (
-          <Fragment key={i}>
-            {i > 0 && <span className="text-muted-foreground"> · </span>}
-            {part}
-          </Fragment>
-        ))}
-      </p>
-    </div>
+    <p className="text-[13px] text-muted-foreground">
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && " · "}
+          {part}
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
+/** How the coverage reads. A dot and a word, so it doesn't compete with the price
+ *  move, and "tone" because the two often disagree. */
+function Tone({ score }: { score: number }) {
+  const dot = score >= 20 ? "bg-up" : score > -20 ? "bg-muted-foreground/60" : "bg-down";
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5">
+      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} aria-hidden="true" />
+      {formatSentiment(score).replace(" B", " b")} tone
+    </span>
   );
 }
 
@@ -78,7 +84,7 @@ function StorySources({ story }: { story: FeedStory }) {
   const unlisted = story.source_count - sources.length;
 
   return (
-    <div className="min-w-0 text-xs text-muted-foreground">
+    <div className="min-w-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -98,7 +104,7 @@ function StorySources({ story }: { story: FeedStory }) {
             const label = s.title || s.channel || s.type || "Untitled source";
             return (
               <li key={i} className="break-words">
-                <span className="font-mono tabular-nums">{formatStamp(s.mentioned_at)}</span>
+                <span className="tabular-nums">{formatStamp(s.mentioned_at)}</span>
                 {s.title && s.channel && <span> · {s.channel}</span>}
                 <div className="text-foreground/85">
                   {s.url ? (
@@ -124,42 +130,45 @@ function StorySources({ story }: { story: FeedStory }) {
 export function FeedStoryCard({ story }: { story: FeedStory }) {
   const href = `/stocks/${story.ticker}`;
   return (
-    <article className="flex h-full flex-col gap-3 rounded-sm border border-border bg-card p-4">
-      <div className="flex items-center gap-2">
-        <Link href={href} className="shrink-0 font-mono text-[13px] font-bold hover:text-primary">
-          {story.ticker}
-        </Link>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{story.company_name}</span>
-        <StoryKindTag kind={story.kind} />
-        <time
-          dateTime={parseUtc(story.last_seen).toISOString()}
-          title={`Latest coverage ${formatStamp(story.last_seen)}`}
-          className="shrink-0 font-mono text-[11px] text-muted-foreground"
-        >
-          {relativeTime(story.last_seen)}
-        </time>
+    <article className="flex h-full flex-col rounded-xl border border-border/60 bg-card p-5 transition-colors hover:border-border">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="min-w-0 truncate text-[13px] text-muted-foreground">
+          <Link href={href} className="font-medium text-foreground hover:text-primary">
+            {story.ticker}
+          </Link>
+          {story.company_name && <span className="ml-2">{story.company_name}</span>}
+        </p>
+        <PriceMove story={story} />
       </div>
 
-      <h3 className="text-[15px] font-semibold leading-snug">
+      <h3 className="mt-3 text-[17px] font-medium leading-snug tracking-tight">
         <Link href={href} className="hover:text-primary">
           {story.headline}
         </Link>
       </h3>
 
-      {story.takeaways.length > 0 && (
-        <ul className="list-disc space-y-1 pl-4 text-[13px] leading-snug text-foreground/85 marker:text-muted-foreground">
-          {story.takeaways.map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-      )}
+      <div className="mb-5 mt-2 space-y-2">
+        {story.takeaways.map((t) => (
+          <p key={t} className="text-sm leading-relaxed text-foreground/70">
+            {t}
+          </p>
+        ))}
+        <Reach story={story} />
+      </div>
 
-      <WhyItMatters story={story} />
-
-      <div className="mt-auto flex items-start justify-between gap-3">
+      <div className="mt-auto flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
         <StorySources story={story} />
-        <div className="shrink-0">
-          <SentimentBadge score={story.avg_sentiment} />
+        <div className="flex shrink-0 items-center gap-3">
+          {story.kind === "commentary" && (
+            <span title="Opinion, outlook or analysis with no new fact">Commentary</span>
+          )}
+          <Tone score={story.avg_sentiment} />
+          <time
+            dateTime={parseUtc(story.last_seen).toISOString()}
+            title={`Latest coverage ${formatStamp(story.last_seen)}`}
+          >
+            {relativeTime(story.last_seen)}
+          </time>
         </div>
       </div>
     </article>

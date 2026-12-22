@@ -41,12 +41,12 @@ export function StoryFeed() {
 
   return (
     <section>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-3">
-        <div className="flex flex-wrap items-baseline gap-x-2.5">
-          <h2 className="text-[13px] font-semibold tracking-tight">Top stories</h2>
-          <p className="text-[11px] text-muted-foreground">Ranked by reach, speed, price move and novelty</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pb-4">
+        <div className="space-y-0.5">
+          <h2 className="text-lg font-medium tracking-tight">Top stories</h2>
+          <p className="text-[13px] text-muted-foreground">Ranked by reach, speed, price move and novelty</p>
         </div>
-        <div className="flex items-center gap-0.5 rounded-sm border border-border p-0.5" role="group" aria-label="Time window">
+        <div className="flex items-center gap-0.5 rounded-lg bg-muted/60 p-1" role="group" aria-label="Time window">
           {WINDOWS.map((w) => (
             <button
               key={w.days}
@@ -54,7 +54,7 @@ export function StoryFeed() {
               onClick={() => setDays(w.days)}
               aria-pressed={days === w.days}
               className={cn(
-                "rounded-[2px] px-2 py-1 font-mono text-[11px] transition-colors",
+                "rounded-md px-2.5 py-1 text-xs transition-colors",
                 days === w.days ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -93,7 +93,7 @@ export function StoryFeed() {
         </p>
       ) : (
         <>
-          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
             {visible.map((s) => (
               <li key={s.id} className="min-w-0">
                 <FeedStoryCard story={s} />
@@ -104,9 +104,9 @@ export function StoryFeed() {
             <button
               type="button"
               onClick={() => setShowAll((v) => !v)}
-              className="mt-3 text-xs text-muted-foreground hover:text-foreground"
+              className="mx-auto mt-5 block rounded-lg px-4 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
             >
-              {showAll ? "Show fewer" : `Show all ${stories.length}`}
+              {showAll ? "Show fewer" : `Show all ${stories.length} stories`}
             </button>
           )}
         </>
