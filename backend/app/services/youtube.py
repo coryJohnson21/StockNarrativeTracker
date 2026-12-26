@@ -24,6 +24,21 @@ _VTT_TIMESTAMP_RE = re.compile(r"^\d{2}:\d{2}:\d{2}[.,]\d{3}\s*-->\s*\d{2}:\d{2}
 _MIN_CAPTION_LENGTH = 200
 
 
+# yt-dlp raises rather than returning metadata for a stream or premiere that hasn't
+# started: "This live event will begin in 5 hours", "Premieres in 2 days".
+_UPCOMING_RE = re.compile(r"live event will begin|Premieres in ", re.IGNORECASE)
+
+
+def is_upcoming_error(error: Exception) -> bool:
+    return bool(_UPCOMING_RE.search(str(error)))
+
+
+def is_unfinished_stream(info: dict) -> bool:
+    """True until a live stream's full recording exists. Downloading one mid-stream
+    would run for as long as the broadcast does."""
+    return info.get("live_status") in ("is_upcoming", "is_live", "post_live")
+
+
 async def get_video_info(url: str) -> dict:
     """Fetch metadata without downloading."""
     ydl_opts = {"quiet": True, "no_warnings": True, "skip_download": True}
