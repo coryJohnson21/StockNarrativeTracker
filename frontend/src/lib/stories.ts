@@ -34,6 +34,13 @@ export function spreadPhrase(firstSeen: string, hours: number | null): string | 
   return `within ${days} day${days === 1 ? "" : "s"}`;
 }
 
+/** Same cut-offs the rest of the app uses: 0.5 earns the "new" tag in the stocks
+ *  table, and below 0.3 the backend's crowding signal treats coverage as an echo. */
+export function noveltyLevel(novelty: number | null): "high" | "medium" | "low" | null {
+  if (novelty == null) return null;
+  return novelty >= 0.5 ? "high" : novelty >= 0.3 ? "medium" : "low";
+}
+
 export function signedPct(value: number | null | undefined, digits = 1): string {
   if (value == null) return "—";
   return `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(digits)}%`;
