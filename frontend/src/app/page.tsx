@@ -165,6 +165,12 @@ export default function LandingPage() {
               Sources
             </a>
             <Link
+              href="/about"
+              className="hidden text-[13px] text-muted-foreground transition-colors hover:text-foreground sm:block"
+            >
+              Evidence
+            </Link>
+            <Link
               href="/dashboard"
               className="rounded-sm bg-[#e8e6e3] px-3 py-1.5 text-[13px] font-medium text-[#0b0b0c] transition-colors hover:bg-white"
             >
@@ -238,6 +244,27 @@ export default function LandingPage() {
               thread. That reasoning is scattered across thousands of hours of audio and
               filings, and no one has time to read it. Murmur does, and keeps score.
             </p>
+          </div>
+        </div>
+      </section>
+
+      {/* The differentiator. No results quoted here: they move daily and this page
+          is static, so it links to /about, which reads them live. */}
+      <section className="border-b border-border">
+        <div className="mx-auto max-w-[1120px] px-6 py-16">
+          <div className="max-w-[62ch]">
+            <Eyebrow>The difference</Eyebrow>
+            <h2 className="mt-4 text-[26px] font-semibold leading-[1.25] tracking-[-0.015em] text-balance sm:text-[30px]">
+              We measure whether chatter moves the stock.
+            </h2>
+            <p className="mt-4 text-[15px] leading-[1.65] text-muted-foreground">
+              A summary tells you what was said. Murmur also checks what happened next: whether high-scoring stocks
+              went on to beat SPY, which sources&apos; calls held up, and how the price moved after a story broke. The
+              results are open, including the ones that don&apos;t go our way.
+            </p>
+            <Link href="/about" className="mt-6 inline-block text-[14px] font-medium text-primary hover:underline">
+              See the evidence →
+            </Link>
           </div>
         </div>
       </section>

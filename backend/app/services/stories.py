@@ -54,6 +54,22 @@ STORY_MODEL = "gpt-4o-mini"
 MAX_BASE_GAP_DAYS = 5
 HEADLINE_MAX_CHARS = 140
 
+# The cross-stock feed. The pool is the most widely carried stories in the window,
+# fully loaded so they can be ranked on spread, price and novelty.
+FEED_POOL = 100
+FEED_TAKEAWAYS = 2
+FEED_SOURCES = 10
+# Share of a context's words already in the headline or another takeaway at which
+# it adds nothing.
+TAKEAWAY_OVERLAP = 0.7
+# Outlets, and percentage points against SPY, at which those parts of the
+# importance score max out.
+FEED_FULL_CHANNELS = 6
+FEED_FULL_MOVE_PCT = 5.0
+FEED_HALF_LIFE_DAYS = 2.0
+# Opinion with no new fact ranks below a development with similar numbers.
+FEED_COMMENTARY_WEIGHT = 0.7
+
 
 # --- pure helpers -------------------------------------------------------------
 
@@ -144,10 +160,12 @@ def spread_metrics(
     window = timedelta(hours=window_hours)
     seen: list[str] = []
     crossed_at = None
+    last_joined = first
     for at, channel in members:
         if channel in seen:
             continue
         seen.append(channel)
+        last_joined = at
         if len(seen) == channels_needed and at - first <= window:
             crossed_at = at
     return {
@@ -157,6 +175,8 @@ def spread_metrics(
         "channel_count": len(seen),
         "crossed_at": crossed_at,
         "hours_to_spread": round((crossed_at - first).total_seconds() / 3600, 1) if crossed_at else None,
+        # How long it took to reach all of `channels`: "4 channels in 6h".
+        "spread_hours": round((last_joined - first).total_seconds() / 3600, 1) if len(seen) > 1 else None,
         "mentions_24h": sum(1 for at, _ in members if at - first <= timedelta(hours=24)),
     }
 
@@ -204,6 +224,59 @@ def price_reaction(series: Optional[PriceSeries], bench: Optional[PriceSeries], 
         if j is not None and k > j:
             out["since_excess_pct"] = round((since - (bench.closes[k] / bench.closes[j] - 1)) * 100, 2)
     return out
+
+
+def _words(text: Optional[str]) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
+
+def pick_takeaways(headline: str, members: list[dict], limit: int = FEED_TAKEAWAYS) -> list[str]:
+    """Up to `limit` things said about the story that its headline doesn't already
+    say, quoted from its members' extracted contexts. Each comes from a different
+    outlet where possible. Returns fewer when coverage only repeats itself."""
+    known = [_words(headline)]
+    picked: list[str] = []
+    outlets: set[str] = set()
+    for new_outlets_only in (True, False):
+        for m in members:
+            if len(picked) == limit:
+                return picked
+            text = re.sub(r"\s+", " ", m["context"] or "").strip()
+            words = _words(text)
+            if not words or (new_outlets_only and m["channel"] in outlets):
+                continue
+            if any(len(words & k) / len(words) >= TAKEAWAY_OVERLAP for k in known):
+                continue
+            picked.append(text)
+            known.append(words)
+            outlets.add(m["channel"])
+    return picked
+
+
+def list_sources(members: list[dict], limit: int = FEED_SOURCES) -> list[dict]:
+    """The distinct sources behind a story, earliest first."""
+    out: dict = {}
+    for m in members:
+        key = m["url"] or (m["title"], m["channel"])
+        out.setdefault(key, {k: m[k] for k in ("title", "channel", "type", "url", "mentioned_at")})
+    return list(out.values())[:limit]
+
+
+def importance(card: dict, window_channels: int, now: datetime) -> float:
+    """0-100: how much a story deserves the top of the feed. Breadth counts only
+    outlets active in the feed's window, so a long-running story ranks on what it
+    is doing now. The weights are editorial judgement, not fitted to returns."""
+    breadth = min(max(window_channels - 1, 0) / (FEED_FULL_CHANNELS - 1), 1.0)
+    hours = card["hours_to_spread"]
+    speed = max(1 - hours / SPREAD_WINDOW_HOURS, 0.0) if hours is not None else 0.0
+    excess = (card["price"] or {}).get("since_excess_pct")
+    move = min(abs(excess or 0.0) / FEED_FULL_MOVE_PCT, 1.0)
+    age_days = max((now - card["first_seen"]).total_seconds() / 86400, 0.0)
+    freshness = 0.5 ** (age_days / FEED_HALF_LIFE_DAYS)
+    score = 35 * breadth + 15 * speed + 20 * move + 10 * (card["novelty"] or 0.0) + 20 * freshness
+    if card["kind"] == "commentary":
+        score *= FEED_COMMENTARY_WEIGHT
+    return round(score, 1)
 
 
 # --- model calls ----------------------------------------------------------------
@@ -406,9 +479,10 @@ async def assign_mentions(db: AsyncSession, mention_ids: list, use_model: bool =
 # --- reading --------------------------------------------------------------------
 
 
-async def load_story_cards(db: AsyncSession, story_ids: list, member_limit: int = 6) -> dict:
+async def load_story_cards(db: AsyncSession, story_ids: list, member_limit: Optional[int] = 6) -> dict:
     """Everything the UI shows about each story, keyed by id: who broke it, how it
-    spread, its sentiment, the price reaction, and its earliest members."""
+    spread, its sentiment, the price reaction, and its earliest members (all of
+    them when `member_limit` is None)."""
     if not story_ids:
         return {}
     stories = (
@@ -430,6 +504,7 @@ async def load_story_cards(db: AsyncSession, story_ids: list, member_limit: int 
                 Source.channel,
                 Source.type,
                 Source.url,
+                StockMention.novelty,
             )
             .join(Source, StockMention.source_id == Source.id)
             .where(StockMention.story_id.in_(story_ids), scored_source_filter())
@@ -442,7 +517,9 @@ async def load_story_cards(db: AsyncSession, story_ids: list, member_limit: int 
 
     bench_id = (await db.execute(select(Stock.id).where(Stock.ticker == BENCHMARK_TICKER))).scalar_one_or_none()
     stock_ids = list({s.stock_id for s, *_ in stories})
-    prices = await load_price_series(db, stock_ids + ([bench_id] if bench_id else []))
+    # Nothing before the oldest story's base close is needed.
+    price_start = member_rows[0][1].date() - timedelta(days=MAX_BASE_GAP_DAYS) if member_rows else None
+    prices = await load_price_series(db, stock_ids + ([bench_id] if bench_id else []), since=price_start)
     bench = prices.get(bench_id) if bench_id else None
 
     cards = {}
@@ -467,7 +544,11 @@ async def load_story_cards(db: AsyncSession, story_ids: list, member_limit: int 
             "channels": spread["channels"][:8],
             "spread_at": spread["crossed_at"],
             "hours_to_spread": spread["hours_to_spread"],
+            "spread_hours": spread["spread_hours"],
             "mentions_24h": spread["mentions_24h"],
+            # The most novel member, not the mean: once a story spreads, every later
+            # mention echoes the first by definition.
+            "novelty": max((r[9] for r in rows if r[9] is not None), default=None),
             "avg_sentiment": round(sum(sentiments) / len(sentiments), 1) if sentiments else 0.0,
             "first_source": {
                 "title": first[5],
@@ -532,3 +613,43 @@ async def get_stock_stories(db: AsyncSession, stock_id, days: int = 30, limit: i
         "novelty_7d": novelty,
         "stories": [cards[sid] for sid in top if sid in cards],
     }
+
+
+async def get_story_feed(db: AsyncSession, days: int = 3, limit: int = 20, now: Optional[datetime] = None) -> dict:
+    """The stories that matter most across every stock, of those with coverage in
+    the window. Figures describe the whole story, not just its part in the window."""
+    now = now or datetime.utcnow()
+    # The SQL twin of channel_key.
+    outlet = func.coalesce(func.nullif(func.trim(Source.channel), ""), Source.type, "unknown")
+    pool = (
+        await db.execute(
+            select(StockMention.story_id, func.count(func.distinct(outlet)).label("channels"))
+            .join(Source, StockMention.source_id == Source.id)
+            .where(
+                StockMention.mentioned_at >= now - timedelta(days=days),
+                StockMention.story_id.isnot(None),
+                scored_source_filter(),
+            )
+            .group_by(StockMention.story_id)
+            .order_by(desc("channels"), desc(func.max(StockMention.mentioned_at)))
+            .limit(max(FEED_POOL, limit))
+        )
+    ).all()
+    cards = await load_story_cards(db, [sid for sid, _ in pool], member_limit=None)
+
+    stories = []
+    for sid, window_channels in pool:
+        card = cards.get(sid)
+        if card is None:
+            continue
+        members = card.pop("members")
+        stories.append(
+            {
+                **card,
+                "importance": importance(card, window_channels, now),
+                "takeaways": pick_takeaways(card["headline"], members),
+                "sources": list_sources(members),
+            }
+        )
+    stories.sort(key=lambda s: (s["importance"], s["last_seen"]), reverse=True)
+    return {"window_days": days, "stories": stories[:limit]}

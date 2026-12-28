@@ -7,6 +7,7 @@ import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { backfillMentionEmbeddings, getBacktest, getPodcastFeeds, getResearchStatus, getSourceReliability, recomputeSourceReliability, refreshResearch } from "@/lib/api";
+import { evidenceLevel } from "@/lib/research";
 import type { BacktestResult, FactorIC, ResearchStatus, SourceReliability } from "@/types";
 
 const HORIZONS = [5, 20, 60];
@@ -105,10 +106,10 @@ function TrackRecord({ channels, feedIds, onRecompute, recomputing }: { channels
 }
 
 function tStatVerdict(t: number | null): { text: string; className: string } {
-  if (t === null) return { text: "not enough dates", className: "text-muted-foreground" };
-  const a = Math.abs(t);
-  if (a >= 2.5) return { text: t > 0 ? "significant, right way" : "significant, inverted", className: t > 0 ? "text-green-400" : "text-red-400" };
-  if (a >= 1.5) return { text: "suggestive", className: "text-yellow-400" };
+  const level = evidenceLevel(t);
+  if (t === null || level === "none") return { text: "not enough dates", className: "text-muted-foreground" };
+  if (level === "significant") return { text: t > 0 ? "significant, right way" : "significant, inverted", className: t > 0 ? "text-green-400" : "text-red-400" };
+  if (level === "suggestive") return { text: "suggestive", className: "text-yellow-400" };
   return { text: "indistinguishable from noise", className: "text-muted-foreground" };
 }
 
@@ -207,7 +208,8 @@ export default function ResearchPage() {
           </h1>
           <p className="text-muted-foreground mt-1 max-w-2xl">
             Does narrative momentum predict returns? Every stock-day since the first mention is scored with only the
-            information available that day, then compared to what the stock did next.
+            information available that day, then compared to what the stock did next.{" "}
+            <Link href="/about" className="text-primary hover:underline">Why we measure this</Link>
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
