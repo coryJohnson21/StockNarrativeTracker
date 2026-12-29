@@ -21,6 +21,7 @@ from app.services.youtube import (
 from app.services.transcription import transcribe_audio
 from app.services.extraction import extract_from_transcript, extract_filing_details
 from app.services.symbols import resolve_symbol
+from app.services.world_events import THEME as GEOPOLITICS, find_world_events, store_world_events
 from app.services.embeddings import generate_embedding
 from app.services.narratives import embed_and_score_mentions
 from app.services.momentum import refresh_stock_momentum, refresh_theme_momentum
@@ -94,6 +95,8 @@ async def _store_calls(db: AsyncSession, source: Source, calls: list[dict], call
 
 
 async def _get_or_create_theme(db: AsyncSession, name: str) -> Theme:
+    if name.lower().startswith("geopolit"):
+        name = GEOPOLITICS      # not a new theme for every "Geopolitical Tensions"
     result = await db.execute(select(Theme).where(Theme.name == name))
     theme = result.scalar_one_or_none()
     if theme is None:
@@ -335,6 +338,14 @@ async def _store_and_process(db: AsyncSession, source: Source, transcript_text: 
     if source.type in sec_edgar.TRACKED_FORMS:
         filing_details = await extract_filing_details(transcript_text, source.title or "")
 
+    # Step 1c: World events, which the company-focused prompt above passes over.
+    # Best-effort: None means it wasn't checked, as opposed to nothing found.
+    try:
+        world_events = await find_world_events(source, transcript_text)
+    except Exception:
+        logger.exception("World event check failed for source %s; continuing without it", source.id)
+        world_events = None
+
     # Step 2: Generate embedding
     embedding = await generate_embedding(transcript_text)
 
@@ -417,6 +428,8 @@ async def _store_and_process(db: AsyncSession, source: Source, transcript_text: 
         "summary": extraction["summary"],
         "calls": extraction.get("calls", []),
     }
+    if world_events is not None:
+        await store_world_events(db, source, world_events)
     if filing_details:
         source.source_metadata["filing_details_version"] = 3
         source.source_metadata["period"] = filing_details["period"]

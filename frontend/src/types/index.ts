@@ -176,6 +176,8 @@ export interface MarketIndicator {
   /** Whether up is good news. False for yields, volatility and oil. */
   directional: boolean;
   date: string;
+  /** About a month of closes, oldest first. */
+  trend: number[];
 }
 
 export interface SummaryStory {
@@ -185,6 +187,16 @@ export interface SummaryStory {
   takeaway: string | null;
   channel_count: number;
   excess_pct: number | null;
+}
+
+/** A strike, sanctions, an election: news no single company owns. */
+export interface WorldEvent {
+  name: string;
+  summary: string;
+  /** Industries the sources themselves say are affected. */
+  sectors: string[];
+  outlets: string[];
+  major: boolean;
 }
 
 export interface SummaryEvent {
@@ -202,9 +214,11 @@ export interface DailySummary {
   date: string;
   generated_at: string;
   markets_as_of: string | null;
+  headline: string | null;
   overview: string | null;
   macro: string | null;
   indicators: MarketIndicator[];
+  world_events: WorldEvent[];
   stories: SummaryStory[];
   events: SummaryEvent[];
   calendar_available: boolean;
