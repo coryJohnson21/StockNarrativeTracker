@@ -23,7 +23,7 @@ from app.services import market_data
 from app.services.momentum import (
     MentionStats, _Universe, _DecayUniverse, SELF_MENTION_WEIGHT, sentiment_to_label,
     source_type_weight, decay_factor, RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS, DECAY_LOOKBACK_DAYS,
-    is_excluded_source_type, scored_source_filter,
+    is_excluded_source, scored_source_filter,
 )
 
 logger = logging.getLogger(__name__)
@@ -161,6 +161,7 @@ async def rebuild_momentum_snapshots(
             select(
                 StockMention.stock_id, StockMention.mentioned_at, StockMention.sentiment_score,
                 StockMention.is_self_mention, StockMention.source_id, Source.type.label("source_type"),
+                Source.channel.label("source_channel"),
             )
             .outerjoin(Source, StockMention.source_id == Source.id)
             .where(StockMention.mentioned_at.isnot(None))
@@ -169,9 +170,9 @@ async def rebuild_momentum_snapshots(
     if not rows:
         return {"days": 0, "rows": 0}
 
-    # Excluded channels (Reddit) are filtered here rather than in SQL because the
+    # Excluded sources are filtered here rather than in SQL because the
     # join is an outer join: mentions whose source row is gone still count.
-    rows = [r for r in rows if not is_excluded_source_type(r.source_type)]
+    rows = [r for r in rows if not is_excluded_source(r.source_type, r.source_channel)]
     if not rows:
         return {"days": 0, "rows": 0}
 
