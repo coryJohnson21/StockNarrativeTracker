@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import Source, StockMention
-from app.services.momentum import PRIOR_WINDOW_DAYS, RECENT_WINDOW_DAYS, scored_source_filter
+from app.services.momentum import PRIOR_WINDOW_DAYS, RECENT_WINDOW_DAYS, counted_mention_filter
 from app.services.signals import crowding_signal
 
 # Life-cycle order. This is a sequence, not a ranking from bad to good.
@@ -193,7 +193,7 @@ async def load_coverage_history(db: AsyncSession, mention_model=StockMention) ->
         await db.execute(
             select(*cols, *([novelty] if novelty is not None else []))
             .join(Source, mention_model.source_id == Source.id)
-            .where(mention_model.mentioned_at.isnot(None), scored_source_filter())
+            .where(mention_model.mentioned_at.isnot(None), counted_mention_filter(mention_model))
         )
     ).all()
     return CoverageHistory(tuple(r) if novelty is not None else (*r, None) for r in rows)

@@ -11,7 +11,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import Source, Stock, Theme, ThemeMention
-from app.services.momentum import get_top_stocks_for_theme, scored_source_filter
+from app.services.momentum import get_top_stocks_for_theme, counted_mention_filter
 from app.services.research import PriceSeries, load_price_series, spearman
 
 DEFAULT_WINDOW_DAYS = 90
@@ -128,7 +128,7 @@ async def _theme_daily_narrative(db: AsyncSession, theme_id, since: datetime) ->
         await db.execute(
             select(bucket.label("day"), func.count(ThemeMention.id), func.avg(ThemeMention.sentiment_score))
             .join(Source, ThemeMention.source_id == Source.id)
-            .where(ThemeMention.theme_id == theme_id, ThemeMention.mentioned_at >= since, scored_source_filter())
+            .where(ThemeMention.theme_id == theme_id, ThemeMention.mentioned_at >= since, counted_mention_filter(ThemeMention))
             .group_by(bucket)
             .order_by(bucket)
         )
