@@ -1,0 +1,561 @@
+{
+ "horizon": 20,
+ "lead": 10,
+ "stories": [
+  {
+   "ticker": "GOOGL",
+   "headline": "Alphabet's TPUs seen as a rival to Nvidia",
+   "source": "youtube",
+   "date": "2026-11-09",
+   "outlets": 3,
+   "momentum": 72,
+   "excess": 3.0,
+   "tab": "Custom silicon",
+   "series": [
+    {
+     "date": "2026-10-23",
+     "excess": 9.1,
+     "mentions": 9
+    },
+    {
+     "date": "2026-10-26",
+     "excess": 7.2,
+     "mentions": 8
+    },
+    {
+     "date": "2026-10-27",
+     "excess": 7.9,
+     "mentions": 8
+    },
+    {
+     "date": "2026-10-28",
+     "excess": 9.0,
+     "mentions": 9
+    },
+    {
+     "date": "2026-10-29",
+     "excess": -5.0,
+     "mentions": 12
+    },
+    {
+     "date": "2026-10-30",
+     "excess": -4.5,
+     "mentions": 15
+    },
+    {
+     "date": "2026-11-02",
+     "excess": -4.3,
+     "mentions": 15
+    },
+    {
+     "date": "2026-11-03",
+     "excess": -4.3,
+     "mentions": 16
+    },
+    {
+     "date": "2026-11-04",
+     "excess": -2.8,
+     "mentions": 17
+    },
+    {
+     "date": "2026-11-05",
+     "excess": -0.5,
+     "mentions": 15
+    },
+    {
+     "date": "2026-11-06",
+     "excess": 0.0,
+     "mentions": 11
+    },
+    {
+     "date": "2026-11-09",
+     "excess": -1.2,
+     "mentions": 12
+    },
+    {
+     "date": "2026-11-10",
+     "excess": -1.1,
+     "mentions": 12
+    },
+    {
+     "date": "2026-11-11",
+     "excess": -0.3,
+     "mentions": 11
+    },
+    {
+     "date": "2026-11-12",
+     "excess": 1.9,
+     "mentions": 12
+    },
+    {
+     "date": "2026-11-13",
+     "excess": 1.3,
+     "mentions": 13
+    },
+    {
+     "date": "2026-11-16",
+     "excess": -1.0,
+     "mentions": 10
+    },
+    {
+     "date": "2026-11-17",
+     "excess": -1.2,
+     "mentions": 12
+    },
+    {
+     "date": "2026-11-18",
+     "excess": -0.1,
+     "mentions": 12
+    },
+    {
+     "date": "2026-11-19",
+     "excess": -1.6,
+     "mentions": 11
+    },
+    {
+     "date": "2026-11-20",
+     "excess": -0.7,
+     "mentions": 14
+    },
+    {
+     "date": "2026-11-23",
+     "excess": 0.8,
+     "mentions": 17
+    },
+    {
+     "date": "2026-11-24",
+     "excess": 0.2,
+     "mentions": 13
+    },
+    {
+     "date": "2026-11-25",
+     "excess": -1.6,
+     "mentions": 12
+    },
+    {
+     "date": "2026-11-27",
+     "excess": -2.5,
+     "mentions": 9
+    },
+    {
+     "date": "2026-11-30",
+     "excess": 4.0,
+     "mentions": 7
+    },
+    {
+     "date": "2026-12-01",
+     "excess": 4.8,
+     "mentions": 6
+    },
+    {
+     "date": "2026-12-02",
+     "excess": 1.9,
+     "mentions": 5
+    },
+    {
+     "date": "2026-12-03",
+     "excess": 1.9,
+     "mentions": 10
+    },
+    {
+     "date": "2026-12-04",
+     "excess": 1.2,
+     "mentions": 10
+    },
+    {
+     "date": "2026-12-07",
+     "excess": 3.0,
+     "mentions": 9
+    }
+   ]
+  },
+  {
+   "ticker": "ORCL",
+   "headline": "Oracle projects a return to positive free cash flow",
+   "source": "youtube",
+   "date": "2026-10-29",
+   "outlets": 3,
+   "momentum": 65,
+   "excess": -20.9,
+   "tab": "AI cash flow",
+   "series": [
+    {
+     "date": "2026-10-14",
+     "excess": -9.3,
+     "mentions": 5
+    },
+    {
+     "date": "2026-10-15",
+     "excess": -6.9,
+     "mentions": 3
+    },
+    {
+     "date": "2026-10-16",
+     "excess": -10.1,
+     "mentions": 3
+    },
+    {
+     "date": "2026-10-19",
+     "excess": -9.6,
+     "mentions": 6
+    },
+    {
+     "date": "2026-10-20",
+     "excess": -8.8,
+     "mentions": 6
+    },
+    {
+     "date": "2026-10-21",
+     "excess": -10.8,
+     "mentions": 6
+    },
+    {
+     "date": "2026-10-22",
+     "excess": -12.1,
+     "mentions": 5
+    },
+    {
+     "date": "2026-10-23",
+     "excess": -11.1,
+     "mentions": 3
+    },
+    {
+     "date": "2026-10-26",
+     "excess": -11.9,
+     "mentions": 0
+    },
+    {
+     "date": "2026-10-27",
+     "excess": -9.3,
+     "mentions": 0
+    },
+    {
+     "date": "2026-10-28",
+     "excess": 0.0,
+     "mentions": 0
+    },
+    {
+     "date": "2026-10-29",
+     "excess": -3.1,
+     "mentions": 3
+    },
+    {
+     "date": "2026-10-30",
+     "excess": -7.4,
+     "mentions": 3
+    },
+    {
+     "date": "2026-11-02",
+     "excess": -14.9,
+     "mentions": 3
+    },
+    {
+     "date": "2026-11-03",
+     "excess": -10.4,
+     "mentions": 3
+    },
+    {
+     "date": "2026-11-04",
+     "excess": -13.7,
+     "mentions": 3
+    },
+    {
+     "date": "2026-11-05",
+     "excess": -15.2,
+     "mentions": 1
+    },
+    {
+     "date": "2026-11-06",
+     "excess": -14.9,
+     "mentions": 1
+    },
+    {
+     "date": "2026-11-09",
+     "excess": -14.6,
+     "mentions": 2
+    },
+    {
+     "date": "2026-11-10",
+     "excess": -15.5,
+     "mentions": 2
+    },
+    {
+     "date": "2026-11-11",
+     "excess": -9.6,
+     "mentions": 2
+    },
+    {
+     "date": "2026-11-12",
+     "excess": -10.1,
+     "mentions": 1
+    },
+    {
+     "date": "2026-11-13",
+     "excess": -11.0,
+     "mentions": 1
+    },
+    {
+     "date": "2026-11-16",
+     "excess": -13.4,
+     "mentions": 0
+    },
+    {
+     "date": "2026-11-17",
+     "excess": -15.3,
+     "mentions": 0
+    },
+    {
+     "date": "2026-11-18",
+     "excess": -15.8,
+     "mentions": 1
+    },
+    {
+     "date": "2026-11-19",
+     "excess": -16.2,
+     "mentions": 1
+    },
+    {
+     "date": "2026-11-20",
+     "excess": -19.3,
+     "mentions": 2
+    },
+    {
+     "date": "2026-11-23",
+     "excess": -14.9,
+     "mentions": 3
+    },
+    {
+     "date": "2026-11-24",
+     "excess": -17.3,
+     "mentions": 3
+    },
+    {
+     "date": "2026-11-25",
+     "excess": -20.9,
+     "mentions": 3
+    }
+   ]
+  },
+  {
+   "ticker": "AAPL",
+   "headline": "Apple posts record fourth-quarter revenue",
+   "source": "8-K",
+   "date": "2026-11-02",
+   "outlets": 2,
+   "momentum": 66,
+   "excess": 5.7,
+   "tab": "Record quarter",
+   "series": [
+    {
+     "date": "2026-10-16",
+     "excess": -1.3,
+     "mentions": 4
+    },
+    {
+     "date": "2026-10-19",
+     "excess": -1.9,
+     "mentions": 5
+    },
+    {
+     "date": "2026-10-20",
+     "excess": -3.3,
+     "mentions": 7
+    },
+    {
+     "date": "2026-10-21",
+     "excess": -2.5,
+     "mentions": 6
+    },
+    {
+     "date": "2026-10-22",
+     "excess": -0.0,
+     "mentions": 5
+    },
+    {
+     "date": "2026-10-23",
+     "excess": 0.3,
+     "mentions": 6
+    },
+    {
+     "date": "2026-10-26",
+     "excess": -1.5,
+     "mentions": 6
+    },
+    {
+     "date": "2026-10-27",
+     "excess": -1.1,
+     "mentions": 5
+    },
+    {
+     "date": "2026-10-28",
+     "excess": -2.4,
+     "mentions": 5
+    },
+    {
+     "date": "2026-10-29",
+     "excess": -0.6,
+     "mentions": 4
+    },
+    {
+     "date": "2026-10-30",
+     "excess": 0.0,
+     "mentions": 3
+    },
+    {
+     "date": "2026-11-02",
+     "excess": -1.4,
+     "mentions": 5
+    },
+    {
+     "date": "2026-11-03",
+     "excess": -3.5,
+     "mentions": 7
+    },
+    {
+     "date": "2026-11-04",
+     "excess": -0.1,
+     "mentions": 8
+    },
+    {
+     "date": "2026-11-05",
+     "excess": 2.9,
+     "mentions": 8
+    },
+    {
+     "date": "2026-11-06",
+     "excess": 2.0,
+     "mentions": 8
+    },
+    {
+     "date": "2026-11-09",
+     "excess": 2.2,
+     "mentions": 6
+    },
+    {
+     "date": "2026-11-10",
+     "excess": 1.9,
+     "mentions": 5
+    },
+    {
+     "date": "2026-11-11",
+     "excess": 2.7,
+     "mentions": 4
+    },
+    {
+     "date": "2026-11-12",
+     "excess": 2.8,
+     "mentions": 5
+    },
+    {
+     "date": "2026-11-13",
+     "excess": 3.6,
+     "mentions": 7
+    },
+    {
+     "date": "2026-11-16",
+     "excess": 4.5,
+     "mentions": 8
+    },
+    {
+     "date": "2026-11-17",
+     "excess": 5.2,
+     "mentions": 11
+    },
+    {
+     "date": "2026-11-18",
+     "excess": 5.6,
+     "mentions": 12
+    },
+    {
+     "date": "2026-11-19",
+     "excess": 6.6,
+     "mentions": 11
+    },
+    {
+     "date": "2026-11-20",
+     "excess": 8.1,
+     "mentions": 10
+    },
+    {
+     "date": "2026-11-23",
+     "excess": 5.7,
+     "mentions": 9
+    },
+    {
+     "date": "2026-11-24",
+     "excess": 7.6,
+     "mentions": 5
+    },
+    {
+     "date": "2026-11-25",
+     "excess": 8.3,
+     "mentions": 4
+    },
+    {
+     "date": "2026-11-27",
+     "excess": 7.7,
+     "mentions": 3
+    },
+    {
+     "date": "2026-11-30",
+     "excess": 5.7,
+     "mentions": 4
+    }
+   ]
+  },
+  {
+   "ticker": "PLTR",
+   "headline": "Palantir reports 96% revenue growth, raises guidance",
+   "source": "8-K",
+   "date": "2026-11-02",
+   "outlets": 3,
+   "momentum": 82,
+   "excess": -5.5
+  },
+  {
+   "ticker": "AMZN",
+   "headline": "Amazon misses earnings and revenue estimates",
+   "source": "youtube",
+   "date": "2026-10-30",
+   "outlets": 2,
+   "momentum": 83,
+   "excess": 9.6
+  },
+  {
+   "ticker": "INTC",
+   "headline": "Intel issues weak guidance on a PC slowdown",
+   "source": "youtube",
+   "date": "2026-10-30",
+   "outlets": 3,
+   "momentum": 70,
+   "excess": -32.3
+  },
+  {
+   "ticker": "AMD",
+   "headline": "AMD reports 45% revenue growth",
+   "source": "youtube",
+   "date": "2026-11-03",
+   "outlets": 2,
+   "momentum": 69,
+   "excess": 1.1
+  },
+  {
+   "ticker": "JPM",
+   "headline": "JPMorgan hit by online banking outages",
+   "source": "youtube",
+   "date": "2026-11-17",
+   "outlets": 3,
+   "momentum": 68,
+   "excess": -7.2
+  },
+  {
+   "ticker": "GOOGL",
+   "headline": "Alphabet misses on search revenue",
+   "source": "youtube",
+   "date": "2026-10-28",
+   "outlets": 4,
+   "momentum": 67,
+   "excess": -6.3
+  }
+ ]
+}

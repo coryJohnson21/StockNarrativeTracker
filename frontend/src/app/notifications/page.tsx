@@ -16,13 +16,13 @@ const KINDS: { key: AlertKind | ""; label: string }[] = [
   { key: "", label: "All" },
   { key: "story", label: "Stories" },
   { key: "signal", label: "Divergences" },
-  { key: "label", label: "Signal changes" },
+  { key: "label", label: "Tone changes" },
 ];
 
 const KIND_META: Record<AlertKind, { label: string; Icon: typeof Bell }> = {
   story: { label: "Story", Icon: Megaphone },
   signal: { label: "Divergence", Icon: AlertTriangle },
-  label: { label: "Signal change", Icon: ArrowUpDown },
+  label: { label: "Tone change", Icon: ArrowUpDown },
 };
 
 function Segmented<T extends string>({
@@ -283,7 +283,7 @@ export default function NotificationsPage() {
               <Link href="/watchlist" className="text-foreground underline-offset-2 hover:underline">
                 Watchlist
               </Link>{" "}
-              to get signal changes and divergences for them.
+              to get tone changes and divergences for them.
             </>
           ) : (
             "No notifications yet."
@@ -319,7 +319,7 @@ export default function NotificationsPage() {
 
       <p className="mt-8 border-t border-border pt-3 text-[11px] leading-relaxed text-muted-foreground">
         <span className="text-foreground/80">Stories</span> alert when an event about any stock reaches three distinct
-        outlets within 72 hours of its first mention. <span className="text-foreground/80">Signal changes</span> and{" "}
+        outlets within 72 hours of its first mention. <span className="text-foreground/80">Tone changes</span> and{" "}
         <span className="text-foreground/80">divergences</span> (management vs. market, narrative vs. price, crowding,
         insiders vs. narrative) are raised for your watchlist names.
       </p>

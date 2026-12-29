@@ -23,7 +23,7 @@ from app.services import market_data
 from app.services.momentum import (
     MentionStats, _Universe, _DecayUniverse, sentiment_to_label,
     source_type_weight, speaker_weight, decay_factor, RECENT_WINDOW_DAYS, PRIOR_WINDOW_DAYS, DECAY_LOOKBACK_DAYS,
-    is_excluded_source_type, scored_source_filter,
+    is_excluded_source, scored_source_filter,
 )
 
 logger = logging.getLogger(__name__)
@@ -162,6 +162,7 @@ async def rebuild_momentum_snapshots(
                 StockMention.stock_id, StockMention.mentioned_at, StockMention.sentiment_score,
                 StockMention.is_self_mention, StockMention.source_id, Source.type.label("source_type"),
                 StockMention.is_executive_remark,
+                Source.channel.label("source_channel"),
             )
             .outerjoin(Source, StockMention.source_id == Source.id)
             .where(StockMention.mentioned_at.isnot(None))
@@ -170,9 +171,9 @@ async def rebuild_momentum_snapshots(
     if not rows:
         return {"days": 0, "rows": 0}
 
-    # Excluded channels (Reddit) are filtered here rather than in SQL because the
+    # Excluded sources are filtered here rather than in SQL because the
     # join is an outer join: mentions whose source row is gone still count.
-    rows = [r for r in rows if not is_excluded_source_type(r.source_type)]
+    rows = [r for r in rows if not is_excluded_source(r.source_type, r.source_channel)]
     if not rows:
         return {"days": 0, "rows": 0}
 
@@ -350,6 +351,26 @@ async def upsert_prices(db: AsyncSession, stock_id, points: list[dict]) -> int:
     return len(values)
 
 
+def last_closed_session(now: datetime) -> date:
+    """The latest weekday whose US close has passed (`now` in UTC). Ignores holidays, so
+    the day after one can look a session behind."""
+    day = now.date() if now.hour >= 22 else now.date() - timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+async def prices_are_stale(db: AsyncSession, now: Optional[datetime] = None) -> bool:
+    newest = (
+        await db.execute(
+            select(func.max(StockPrice.date))
+            .join(Stock, Stock.id == StockPrice.stock_id)
+            .where(Stock.ticker == BENCHMARK_TICKER)
+        )
+    ).scalar_one_or_none()
+    return newest is None or newest < last_closed_session(now or datetime.utcnow())
+
+
 async def refresh_price_history(db: AsyncSession, full: bool = False) -> dict:
     """Pull daily closes from Yahoo for the benchmark and every public stock with a
     momentum record. A stock with no prices yet gets a year of history; the rest get
@@ -366,7 +387,9 @@ async def refresh_price_history(db: AsyncSession, full: bool = False) -> dict:
             .where(or_(Stock.symbol_status == "ok", Stock.symbol_status.is_(None)))
         )
     ).scalars().all()
-    targets = {s.id: s for s in stocks}
+    # The benchmark goes last: prices_are_stale reads its date, so an interrupted run
+    # still counts as stale and is picked up again.
+    targets = {s.id: s for s in stocks if s.id != benchmark.id}
     targets[benchmark.id] = benchmark
 
     have = set(
@@ -387,6 +410,7 @@ async def refresh_price_history(db: AsyncSession, full: bool = False) -> dict:
             failed.append(stock.ticker)
         else:
             rows += await upsert_prices(db, stock.id, points)
+            await db.commit()       # per stock, so a failure keeps earlier work and locks stay short
             fetched += 1
         await asyncio.sleep(0.25)
 
@@ -394,14 +418,13 @@ async def refresh_price_history(db: AsyncSession, full: bool = False) -> dict:
     return {"stocks_fetched": fetched, "rows": rows, "failed": failed}
 
 
-async def load_price_series(db: AsyncSession, stock_ids: list) -> dict:
+async def load_price_series(db: AsyncSession, stock_ids: list, since: Optional[date] = None) -> dict:
     if not stock_ids:
         return {}
-    rows = (
-        await db.execute(
-            select(StockPrice.stock_id, StockPrice.date, StockPrice.close).where(StockPrice.stock_id.in_(stock_ids))
-        )
-    ).all()
+    q = select(StockPrice.stock_id, StockPrice.date, StockPrice.close).where(StockPrice.stock_id.in_(stock_ids))
+    if since is not None:
+        q = q.where(StockPrice.date >= since)
+    rows = (await db.execute(q)).all()
     grouped: dict = defaultdict(list)
     for sid, d, c in rows:
         grouped[sid].append((d, c))
@@ -767,30 +790,3 @@ async def get_research_status(db: AsyncSession) -> dict:
         "benchmark_available": bool(bench),
         "horizons": list(HORIZONS),
     }
-
-
-async def load_signal_history(db: AsyncSession, stock_id, limit: int = 8) -> list[dict]:
-    """Stage transitions for one stock, newest first, from momentum_snapshots.
-
-    Snapshots are daily, so consecutive rows usually carry the same label; only
-    the days where it actually changed are interesting, and this collapses runs
-    to their first day -- the date a stage was *entered*, which is what the
-    detail panel's history list means.
-
-    Scanned oldest-first so a run's start is the row kept, then reversed."""
-    rows = (
-        await db.execute(
-            select(MomentumSnapshot.date, MomentumSnapshot.label)
-            .where(MomentumSnapshot.stock_id == stock_id, MomentumSnapshot.label.isnot(None))
-            .order_by(MomentumSnapshot.date)
-        )
-    ).all()
-
-    transitions: list[dict] = []
-    prev = None
-    for d, label in rows:
-        if label != prev:
-            transitions.append({"date": d.isoformat(), "stage": label})
-            prev = label
-
-    return list(reversed(transitions))[:limit]

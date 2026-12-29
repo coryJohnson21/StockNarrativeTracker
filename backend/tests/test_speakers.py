@@ -216,8 +216,8 @@ def test_migration_adds_and_removes_columns_and_is_rerunnable():
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
 
-    path = Path(__file__).parents[1] / "alembic" / "versions" / "018_add_mention_speaker.py"
-    spec = importlib.util.spec_from_file_location("migration_018", path)
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "019_add_mention_speaker.py"
+    spec = importlib.util.spec_from_file_location("migration_019", path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
 

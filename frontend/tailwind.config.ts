@@ -68,8 +68,24 @@ const config: Config = {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        // Landing page loops. Transform, opacity and offset-distance only.
+        marquee: { to: { transform: "translateX(-50%)" } },
+        "audio-bar": { "50%": { transform: "scaleY(0.35)" } },
+        flow: {
+          "0%": { offsetDistance: "0%", opacity: "0" },
+          "10%, 40%": { opacity: "1" },
+          "50%, 100%": { offsetDistance: "100%", opacity: "0" },
+        },
+        "flow-down": {
+          from: { transform: "translateY(-100%)" },
+          to: { transform: "translateY(300%)" },
+        },
       },
       animation: {
+        marquee: "marquee 70s linear infinite",
+        "audio-bar": "audio-bar 1.4s ease-in-out infinite",
+        flow: "flow 6s linear infinite",
+        "flow-down": "flow-down 2s linear infinite",
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
       },
