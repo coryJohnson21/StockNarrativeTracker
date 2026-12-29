@@ -10,7 +10,14 @@ from sqlalchemy import select, delete
 
 from app.database import AsyncSessionLocal
 from app.models.models import Source, Transcript, Stock, Theme, StockMention, ThemeMention, StockCall
-from app.services.youtube import download_audio, get_video_info, get_captions, parse_video_metadata
+from app.services.youtube import (
+    download_audio,
+    get_captions,
+    get_video_info,
+    is_unfinished_stream,
+    is_upcoming_error,
+    parse_video_metadata,
+)
 from app.services.transcription import transcribe_audio
 from app.services.extraction import extract_from_transcript, extract_filing_details
 from app.services.symbols import resolve_symbol
@@ -37,6 +44,15 @@ _MAX_PODCAST_DURATION_SECONDS = 100 * 60
 X_LONGFORM_CHARS = 900
 
 
+async def _check_symbol(stock: Stock) -> None:
+    verdict = await resolve_symbol(stock.ticker, company=stock.company_name)
+    if verdict is not None:
+        stock.symbol_status = verdict["verdict"]
+        stock.symbol_checked_at = datetime.utcnow()
+        if verdict["verdict"] != "ok":
+            logger.info("ticker %s did not resolve (%s)", stock.ticker, verdict["verdict"])
+
+
 async def _get_or_create_stock(db: AsyncSession, ticker: str, company: str) -> Stock:
     result = await db.execute(select(Stock).where(Stock.ticker == ticker))
     stock = result.scalar_one_or_none()
@@ -47,16 +63,12 @@ async def _get_or_create_stock(db: AsyncSession, ticker: str, company: str) -> S
         # "AWS") in the ticker slot; recording the verdict here keeps those out of
         # trending and price refreshes instead of leaving a permanently unpriceable
         # row behind. A failed lookup leaves it NULL to be retried later.
-        verdict = await resolve_symbol(ticker)
-        if verdict is not None:
-            stock.symbol_status = verdict["verdict"]
-            stock.symbol_checked_at = datetime.utcnow()
-            if verdict["verdict"] != "ok":
-                logger.info("ticker %s did not resolve (%s)", ticker, verdict["verdict"])
+        await _check_symbol(stock)
         db.add(stock)
         await db.flush()
     elif company and not stock.company_name:
         stock.company_name = company
+        await _check_symbol(stock)      # created without a name, so never compared
     return stock
 
 
@@ -91,6 +103,17 @@ async def _get_or_create_theme(db: AsyncSession, name: str) -> Theme:
     return theme
 
 
+async def _defer_live_source(db: AsyncSession, source: Source) -> None:
+    """Put a live event that isn't over yet back to pending. The flag is what
+    podcast_poll.retry_live_sources looks for, so each poll tries it again."""
+    logger.info("Source %s is a live event that hasn't finished; deferring", source.id)
+    source.status = "pending"
+    source.error_message = None
+    source.source_metadata = {**(source.source_metadata or {}), "awaiting_live": True}
+    source.updated_at = datetime.utcnow()
+    await db.commit()
+
+
 async def process_youtube_source(source_id: str) -> None:
     """Full pipeline: get metadata -> get transcript (YouTube's own captions when
     available, else download + Whisper) -> extract -> embed -> score."""
@@ -108,7 +131,16 @@ async def process_youtube_source(source_id: str) -> None:
         try:
             # Step 1: Metadata (also carries the caption track listing, so this is
             # always fetched even if title/duration were already set on retry).
-            info = await get_video_info(source.url)
+            try:
+                info = await get_video_info(source.url)
+            except Exception as e:
+                if not is_upcoming_error(e):
+                    raise
+                await _defer_live_source(db, source)
+                return
+            if is_unfinished_stream(info):
+                await _defer_live_source(db, source)
+                return
             # Fill whatever the poller didn't know. Feed-created sources arrive with
             # a title but no duration, and the Whisper cap below needs the duration.
             meta = parse_video_metadata(info)

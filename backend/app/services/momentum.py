@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, distinct, case, desc, null
+from sqlalchemy import select, func, and_, or_, distinct, case, desc, null
 from app.models.models import (
     Stock, Theme, StockMention, ThemeMention,
     StockMomentum, ThemeMomentum, Source,
@@ -37,16 +37,37 @@ TWITTER_SOURCE_TYPES = ("twitter", "x")
 EXCLUDED_SOURCE_TYPES: frozenset[str] = frozenset(t.lower() for t in REDDIT_SOURCE_TYPES)
 
 
+# Individual outlets (Source.channel, lowercase) kept out of the same metrics and
+# views. Their sources, transcripts and mentions stay in the database and on the
+# Sources page. The Motley Fool was dropped on 2026-12-28; delete it from this set and
+# refresh momentum to bring it back.
+EXCLUDED_CHANNELS: frozenset[str] = frozenset({"the motley fool"})
+
+
 def is_excluded_source_type(source_type: Optional[str]) -> bool:
     """True when a Source.type is ingested but must not count toward anything shown."""
     return bool(source_type) and source_type.lower() in EXCLUDED_SOURCE_TYPES
 
 
+def is_excluded_source(source_type: Optional[str], channel: Optional[str]) -> bool:
+    """Python twin of scored_source_filter: True when a source must not count."""
+    return is_excluded_source_type(source_type) or (channel or "").strip().lower() in EXCLUDED_CHANNELS
+
+
+def listed_source_filter():
+    """SQL filter for the Sources page: hides excluded types, but still lists
+    excluded channels, whose data is kept and can be browsed."""
+    return func.lower(func.coalesce(Source.type, "")).notin_(EXCLUDED_SOURCE_TYPES)
+
+
 def scored_source_filter():
     """SQL filter keeping only sources that count toward metrics. Matches
-    case-insensitively and keeps untyped sources. Every query using it must join
-    Source."""
-    return func.lower(func.coalesce(Source.type, "")).notin_(EXCLUDED_SOURCE_TYPES)
+    case-insensitively and keeps untyped and unnamed sources. Every query using it
+    must join Source."""
+    return and_(
+        listed_source_filter(),
+        func.lower(func.trim(func.coalesce(Source.channel, ""))).notin_(EXCLUDED_CHANNELS),
+    )
 
 
 WATCHLIST_BASKETS = {
@@ -683,6 +704,7 @@ async def get_watchlist_baskets(
             .where(
                 StockMention.stock_id.in_(stock_ids),
                 Source.type.in_(basket_types),
+                scored_source_filter(),
             )
             .group_by(StockMention.stock_id, Source.type)
         )
@@ -858,6 +880,8 @@ async def refresh_market_data_cache(db: AsyncSession) -> None:
 
     rows = (await db.execute(
         select(Stock, StockMomentum).join(StockMomentum, Stock.id == StockMomentum.stock_id)
+        # A symbol that belongs to another company would be priced as that company.
+        .where(or_(Stock.symbol_status == "ok", Stock.symbol_status.is_(None)))
     )).all()
 
     for stock, momentum in rows:
@@ -1025,7 +1049,7 @@ async def load_source_mix(db: AsyncSession, stock_ids: list) -> dict:
     q = (
         select(StockMention.stock_id, Source.type, func.count())
         .join(Source, Source.id == StockMention.source_id)
-        .where(StockMention.stock_id.in_(stock_ids))
+        .where(StockMention.stock_id.in_(stock_ids), scored_source_filter())
         .group_by(StockMention.stock_id, Source.type)
     )
     rows = (await db.execute(q)).all()

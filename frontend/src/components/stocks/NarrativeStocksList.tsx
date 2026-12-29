@@ -74,17 +74,18 @@ export function NarrativeStocksList({ limit = 100, category, channel }: Props) {
    *  keep describing the full list once one of them is active. */
   const stageCounts = useMemo(() => {
     const out: Record<string, number> = {};
-    for (const s of stocks) if (isStage(s.label)) out[s.label] = (out[s.label] ?? 0) + 1;
+    for (const s of stocks) if (isStage(s.stage)) out[s.stage] = (out[s.stage] ?? 0) + 1;
     return out;
   }, [stocks]);
 
-  const changedToday = useMemo(
-    () => stocks.filter((s) => s.previous_label && s.previous_label !== s.label).length,
+  const changedThisWeek = useMemo(
+    () => stocks.filter((s) => s.previous_stage && s.stage && s.previous_stage !== s.stage).length,
     [stocks]
   );
 
   const visible = useMemo(() => {
-    const rows = stageFilter ? stocks.filter((s) => s.label === stageFilter) : [...stocks];
+    // Quiet stocks have no current story, so they only appear when asked for.
+    const rows = stocks.filter((s) => (stageFilter ? s.stage === stageFilter : s.stage !== "quiet"));
     const dir = sortDir === "desc" ? -1 : 1;
 
     return rows.sort((a, b) => {
@@ -210,7 +211,7 @@ export function NarrativeStocksList({ limit = 100, category, channel }: Props) {
           <div>
             <h1 className="text-[18px] font-semibold leading-tight">Stocks</h1>
             <p className="font-mono text-[12px] text-[#6f6f75]">
-              {changedToday} changed signal today
+              {changedThisWeek} changed stage this week
             </p>
           </div>
           <SignalFilterPills counts={stageCounts} active={stageFilter} onChange={setStageFilter} />
@@ -223,7 +224,7 @@ export function NarrativeStocksList({ limit = 100, category, channel }: Props) {
         >
           <div className="grid min-w-0 gap-[14px]" style={{ gridTemplateColumns: COL1_GRID }}>
             {header("TICKER", "ticker")}
-            {header("SIGNAL", "score")}
+            {header("STAGE", "score")}
             {header("THEMES · WHY", "themes")}
           </div>
           {header("SENTIMENT", "avg_sentiment")}
@@ -240,7 +241,7 @@ export function NarrativeStocksList({ limit = 100, category, channel }: Props) {
           ))}
           {visible.length === 0 && (
             <p className="px-[22px] py-8 text-center text-[13px] text-[#6f6f75]">
-              No stocks in this stage.
+              {stageFilter ? "No stocks in this stage." : "Nothing is being covered right now."}
             </p>
           )}
         </div>

@@ -3,7 +3,7 @@
 - a story starts spreading -- an event story reaches SPREAD_CHANNELS distinct
   outlets within SPREAD_WINDOW_HOURS of its first mention (any stock: a story that
   travels that fast is worth knowing about whether or not you hold it);
-- a watchlist name's signal label changes (positive -> mixed, ...);
+- the tone of a watchlist name's coverage changes (positive -> mixed, ...);
 - a divergence detector in services/signals.py starts firing for a watchlist name.
 
 Every alert carries a dedupe_key and is inserted with ON CONFLICT DO NOTHING, so the
@@ -36,7 +36,12 @@ logger = logging.getLogger(__name__)
 STORY_ALERT_FRESH_HOURS = 72
 # A divergence that keeps firing is re-announced at most this often.
 SIGNAL_COOLDOWN_DAYS = 14
-LABEL_ORDER = ("positive", "building", "mixed", "fading", "negative")
+TONE_ORDER = ("positive", "mixed", "negative")
+# stock_momentum.label is a five-step sentiment scale whose cut-offs line up with the
+# three tones the app shows.
+LABEL_TONE = {
+    "positive": "positive", "building": "positive", "mixed": "mixed", "fading": "negative", "negative": "negative",
+}
 
 
 # --- pure helpers -------------------------------------------------------------
@@ -85,15 +90,15 @@ def story_alert_text(headline: str, avg_sentiment: float, first_channel: str, fi
 
 
 def label_alert(old: str, new: str, avg_sentiment: float) -> Optional[dict]:
-    """Severity and wording for a signal label change, or None for labels outside
-    the known scale."""
-    if old not in LABEL_ORDER or new not in LABEL_ORDER or old == new:
+    """Severity and wording for a change of tone, or None when the move stays within
+    one tone or involves a label outside the known scale."""
+    old_tone, new_tone = LABEL_TONE.get(old), LABEL_TONE.get(new)
+    if old_tone is None or new_tone is None or old_tone == new_tone:
         return None
-    step = LABEL_ORDER.index(new) - LABEL_ORDER.index(old)
-    worse = step > 0
+    worse = TONE_ORDER.index(new_tone) > TONE_ORDER.index(old_tone)
     return {
-        "severity": "alert" if abs(step) >= 2 or new == "negative" else "watch",
-        "title": f"Signal {'weakened' if worse else 'improved'}: {old.capitalize()} → {new.capitalize()}",
+        "severity": "alert" if new_tone == "negative" or "mixed" not in (old_tone, new_tone) else "watch",
+        "title": f"Tone {'weakened' if worse else 'improved'}: {old_tone.capitalize()} → {new_tone.capitalize()}",
         "detail": f"Mention-weighted sentiment is now {avg_sentiment:+.0f}.",
     }
 
