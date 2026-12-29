@@ -16,6 +16,7 @@ from app.schemas.schemas import (
 from app.services import podcast as podcast_service
 from app.services.reliability import DEFAULT_HORIZON, channel_track_record
 from app.services import youtube as youtube_service
+from app.tasks.exec_appearances import scan_executive_appearances
 from app.tasks.podcast_poll import poll_feed, poll_all_feeds
 
 router = APIRouter(prefix="/podcasts", tags=["podcasts"])
@@ -160,6 +161,14 @@ async def poll_now(feed_id: str, background_tasks: BackgroundTasks, db: AsyncSes
 
     background_tasks.add_task(poll_feed, feed_id)
     return {"status": "started", "detail": "Checking feed for new episodes in the background"}
+
+
+@router.post("/executive-appearances/scan")
+async def scan_executive_appearances_now(background_tasks: BackgroundTasks):
+    """Search podcast directories for new episodes featuring watchlist companies'
+    executives right now instead of waiting for the daily scan."""
+    background_tasks.add_task(scan_executive_appearances)
+    return {"status": "started", "detail": "Searching for executive appearances in the background"}
 
 
 @router.post("/poll-all")
