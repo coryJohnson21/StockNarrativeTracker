@@ -47,6 +47,16 @@ class Settings(BaseSettings):
     # accepts anyone who knows the inbound address. A manual forward comes from you,
     # but a mail filter's auto-forward keeps the newsletter's own From address.
     newsletter_allowed_senders: str = ""
+    # A dedicated Gmail inbox to poll for newsletters over IMAP, and its Google app
+    # password (not the account password). Polling is off while either is empty; it
+    # needs neither the webhook above nor a public URL.
+    newsletter_email: str = ""
+    newsletter_email_password: str = ""
+    newsletter_poll_interval_minutes: int = 30
+
+    @property
+    def has_newsletter_inbox(self) -> bool:
+        return bool(self.newsletter_email.strip() and self.newsletter_email_password.strip())
 
     @property
     def has_x(self) -> bool:

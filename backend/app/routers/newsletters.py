@@ -2,30 +2,19 @@ import base64
 import binascii
 import logging
 import secrets
-from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.models.models import Source, Transcript
-from app.services.newsletters import (
-    MIN_NEWSLETTER_CHARS,
-    Newsletter,
-    from_postmark,
-    from_sendgrid,
-    is_allowed_sender,
-    parse_newsletter,
-)
+from app.services.newsletters import from_postmark, from_sendgrid
+from app.tasks.newsletter_ingest import screen_email, store_newsletter
 from app.tasks.processing import process_text_source
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/newsletters", tags=["newsletters"])
-
-NEWSLETTER_SOURCE_TYPE = "newsletter"
 
 
 def _presented_secret(request: Request) -> str:
@@ -53,48 +42,6 @@ def verify_webhook_secret(request: Request) -> None:
         raise HTTPException(status_code=401, detail="Invalid webhook secret")
 
 
-async def store_newsletter(db: AsyncSession, newsletter: Newsletter) -> tuple[Source, bool]:
-    """Get or create the Source for this issue. The flag says whether it needs
-    processing: False for a re-forward, unless the earlier attempt failed."""
-    # Providers retry slow webhooks, so the same email can arrive twice at once.
-    # Serialize on the content hash until this transaction commits.
-    lock_key = int(newsletter.content_hash[:15], 16)
-    await db.execute(select(func.pg_advisory_xact_lock(lock_key)))
-
-    existing = (
-        await db.execute(
-            select(Source)
-            .where(
-                Source.type == NEWSLETTER_SOURCE_TYPE,
-                Source.source_metadata["content_hash"].astext == newsletter.content_hash,
-            )
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        retry = existing.status == "failed"
-        if retry:
-            existing.status = "pending"
-            existing.error_message = None
-        await db.commit()
-        return existing, retry
-
-    source = Source(
-        type=NEWSLETTER_SOURCE_TYPE,
-        title=newsletter.title,
-        channel=newsletter.channel,
-        published_at=newsletter.published_at,
-        status="pending",
-        source_metadata={"content_hash": newsletter.content_hash},
-    )
-    # The email can't be fetched again, so keep its text from the start: if the server
-    # restarts mid-processing, tasks/reprocess_stuck.py can pick it up from here.
-    source.transcript = Transcript(content=newsletter.body)
-    db.add(source)
-    await db.commit()
-    return source, True
-
-
 @router.post("/inbound", dependencies=[Depends(verify_webhook_secret)])
 async def inbound_newsletter(
     request: Request,
@@ -114,14 +61,10 @@ async def inbound_newsletter(
     else:
         email = from_sendgrid(await request.form())
 
-    if not is_allowed_sender(email.sender, settings.newsletter_allowed_senders):
-        logger.warning("Ignored inbound newsletter: sender not on the allowlist")
-        return {"status": "ignored", "reason": "sender not allowed"}
-
-    newsletter = parse_newsletter(email, now=datetime.utcnow())
-    if len(newsletter.body) < MIN_NEWSLETTER_CHARS:
-        logger.info("Ignored inbound newsletter %r: only %d chars", newsletter.title, len(newsletter.body))
-        return {"status": "ignored", "reason": "too little text"}
+    newsletter, reason = screen_email(email)
+    if newsletter is None:
+        logger.info("Ignored inbound newsletter: %s", reason)
+        return {"status": "ignored", "reason": reason}
 
     source, needs_processing = await store_newsletter(db, newsletter)
     if needs_processing:
