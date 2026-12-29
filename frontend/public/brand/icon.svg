@@ -2,11 +2,12 @@
   <!-- Favicon: the rounded-square app-icon variant from the brand sheet.
        Colours are hard-coded rather than themed: a favicon renders in browser
        chrome, outside the page, where the app's CSS variables do not exist. -->
-  <rect width="64" height="64" rx="15" fill="#1A1A1F"/>
+  <rect width="64" height="64" rx="15" fill="#141517"/>
   <path
-    d="M17 39.5 C 17.2 29.4, 19.3 23.7, 24.4 23.7 C 29.6 23.7, 31.2 32.4, 34.4 32.4 C 37.9 32.4, 39.1 16.5, 45.3 16.5 C 50.4 16.5, 50.9 28.4, 54.9 28.4"
+    transform="translate(7 7.2) scale(0.782)"
+    d="M11.1 40.2 C 12.7 31.7, 15.5 24.1, 19.6 24.1 C 23.6 24.1, 25.6 34.9, 29.4 34.9 C 33.4 34.9, 34.8 18.3, 41.0 18.3 C 45.5 18.3, 47.1 30.7, 51.2 30.7 C 53.1 30.7, 55.4 26.2, 53.6 28.6"
     fill="none"
-    stroke="#F5F3EF"
+    stroke="#F3F2EE"
     stroke-width="6.3"
     stroke-linecap="round"
     stroke-linejoin="round"

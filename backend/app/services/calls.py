@@ -4,6 +4,7 @@ from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import StockCall, Source
+from app.services.momentum import scored_source_filter
 from app.services.extraction import CALL_TYPES
 
 BULLISH_CALLS = ("buy",)
@@ -38,7 +39,7 @@ async def get_stock_calls(db: AsyncSession, stock_id, limit: int = 50) -> list[d
     q = (
         select(StockCall, Source)
         .join(Source, StockCall.source_id == Source.id)
-        .where(StockCall.stock_id == stock_id)
+        .where(StockCall.stock_id == stock_id, scored_source_filter())
         .order_by(desc(StockCall.called_at))
         .limit(limit)
     )
@@ -50,7 +51,8 @@ async def get_stock_call_summary(db: AsyncSession, stock_id, window_days: int = 
     rows = (
         await db.execute(
             select(StockCall.call, func.count(StockCall.id))
-            .where(StockCall.stock_id == stock_id, StockCall.called_at >= cutoff)
+            .join(Source, StockCall.source_id == Source.id)
+            .where(StockCall.stock_id == stock_id, StockCall.called_at >= cutoff, scored_source_filter())
             .group_by(StockCall.call)
         )
     ).all()

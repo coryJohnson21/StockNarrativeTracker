@@ -45,14 +45,19 @@ def test_story_alert_text():
 
 
 def test_label_alert_direction_and_severity():
-    a = label_alert("positive", "building", 35)
+    a = label_alert("building", "mixed", 15)
     assert a["severity"] == "watch"
-    assert a["title"] == "Signal weakened: Positive → Building"
-    assert a["detail"] == "Mention-weighted sentiment is now +35."
+    assert a["title"] == "Tone weakened: Positive → Mixed"
+    assert a["detail"] == "Mention-weighted sentiment is now +15."
 
-    assert label_alert("building", "fading", -25)["severity"] == "alert"   # two steps
-    assert label_alert("fading", "negative", -60)["severity"] == "alert"   # into negative
-    assert label_alert("mixed", "building", 22)["title"] == "Signal improved: Mixed → Building"
+    assert label_alert("building", "fading", -25)["severity"] == "alert"   # skips mixed
+    assert label_alert("mixed", "fading", -25)["severity"] == "alert"      # into negative
+    assert label_alert("mixed", "building", 22)["title"] == "Tone improved: Mixed → Positive"
+
+
+def test_label_alert_ignores_moves_within_one_tone():
+    assert label_alert("positive", "building", 35) is None
+    assert label_alert("fading", "negative", -60) is None
 
 
 def test_label_alert_ignores_unknown_or_unchanged():

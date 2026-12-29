@@ -44,6 +44,15 @@ _MAX_PODCAST_DURATION_SECONDS = 100 * 60
 X_LONGFORM_CHARS = 900
 
 
+async def _check_symbol(stock: Stock) -> None:
+    verdict = await resolve_symbol(stock.ticker, company=stock.company_name)
+    if verdict is not None:
+        stock.symbol_status = verdict["verdict"]
+        stock.symbol_checked_at = datetime.utcnow()
+        if verdict["verdict"] != "ok":
+            logger.info("ticker %s did not resolve (%s)", stock.ticker, verdict["verdict"])
+
+
 async def _get_or_create_stock(db: AsyncSession, ticker: str, company: str) -> Stock:
     result = await db.execute(select(Stock).where(Stock.ticker == ticker))
     stock = result.scalar_one_or_none()
@@ -54,16 +63,12 @@ async def _get_or_create_stock(db: AsyncSession, ticker: str, company: str) -> S
         # "AWS") in the ticker slot; recording the verdict here keeps those out of
         # trending and price refreshes instead of leaving a permanently unpriceable
         # row behind. A failed lookup leaves it NULL to be retried later.
-        verdict = await resolve_symbol(ticker)
-        if verdict is not None:
-            stock.symbol_status = verdict["verdict"]
-            stock.symbol_checked_at = datetime.utcnow()
-            if verdict["verdict"] != "ok":
-                logger.info("ticker %s did not resolve (%s)", ticker, verdict["verdict"])
+        await _check_symbol(stock)
         db.add(stock)
         await db.flush()
     elif company and not stock.company_name:
         stock.company_name = company
+        await _check_symbol(stock)      # created without a name, so never compared
     return stock
 
 

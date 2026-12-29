@@ -72,6 +72,11 @@ class StockMomentumResponse(BaseModel):
     ai_summary: Optional[str]
     label: Optional[str] = None
     previous_label: Optional[str] = None
+    # Coverage life cycle now and a week ago, and what the coverage says; see
+    # services/stages.py. `label` is the older sentiment-only reading.
+    stage: Optional[str] = None
+    previous_stage: Optional[str] = None
+    tone: Optional[str] = None
     current_price: Optional[float] = None
     market_cap: Optional[float] = None
     novelty_7d: Optional[float] = None
@@ -186,6 +191,11 @@ class ThemeMomentumResponse(BaseModel):
     ai_summary: Optional[str]
     label: Optional[str] = None
     previous_label: Optional[str] = None
+    # Coverage life cycle now and a week ago, and what the coverage says; see
+    # services/stages.py. `label` is the older sentiment-only reading.
+    stage: Optional[str] = None
+    previous_stage: Optional[str] = None
+    tone: Optional[str] = None
     computed_at: datetime
 
     @computed_field
@@ -234,6 +244,11 @@ class WatchlistItemResponse(BaseModel):
     # watchlist shows no less than the browse page does for the same ticker.
     label: Optional[str] = None
     previous_label: Optional[str] = None
+    # Coverage life cycle now and a week ago, and what the coverage says; see
+    # services/stages.py. `label` is the older sentiment-only reading.
+    stage: Optional[str] = None
+    previous_stage: Optional[str] = None
+    tone: Optional[str] = None
     current_price: Optional[float] = None
     market_cap: Optional[float] = None
     rsi_14: Optional[float] = None

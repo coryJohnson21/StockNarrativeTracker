@@ -40,6 +40,11 @@ export interface StockTrending {
   symbol_status?: SymbolStatus | null;
   label?: string;
   previous_label?: string;
+  stage?: Stage | null;
+  /** The stage a week ago. */
+  previous_stage?: Stage | null;
+  /** Null when there is too little recent coverage to say. */
+  tone?: Tone | null;
   confidence?: Confidence;
   current_price?: number;
   market_cap?: number;
@@ -64,9 +69,11 @@ export interface StockTrending {
   computed_at: string;
 }
 
-/** The narrative stages a stock moves through, weakest to strongest. Ordering is
- *  what decides whether a transition renders as an upgrade or a downgrade. */
-export type Stage = "fading" | "emerging" | "building" | "mixed" | "positive";
+/** How much a stock is being covered, as a life cycle. */
+export type Stage = "emerging" | "building" | "crowded" | "steady" | "fading" | "quiet";
+
+/** What that coverage says. */
+export type Tone = "positive" | "mixed" | "negative";
 
 export interface SignalTransition {
   /** ISO date the stock entered this stage. */
@@ -254,6 +261,11 @@ export interface ThemeTrending {
   ai_summary?: string;
   label?: string;
   previous_label?: string;
+  stage?: Stage | null;
+  /** The stage a week ago. */
+  previous_stage?: Stage | null;
+  /** Null when there is too little recent coverage to say. */
+  tone?: Tone | null;
   computed_at: string;
 }
 
@@ -565,6 +577,11 @@ export interface WatchlistItem {
    *  watchlist can show the same columns the browse page does. */
   label?: string;
   previous_label?: string;
+  stage?: Stage | null;
+  /** The stage a week ago. */
+  previous_stage?: Stage | null;
+  /** Null when there is too little recent coverage to say. */
+  tone?: Tone | null;
   current_price?: number;
   market_cap?: number;
   rsi_14?: number | null;

@@ -19,6 +19,12 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+// --- Early access ---
+
+export async function requestEarlyAccess(email: string): Promise<void> {
+  await apiFetch("/api/early-access", { method: "POST", body: JSON.stringify({ email }) });
+}
+
 // --- Ingest ---
 
 export async function ingestYouTube(url: string): Promise<Source> {

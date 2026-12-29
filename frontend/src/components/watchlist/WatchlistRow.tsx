@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { X, Youtube, Newspaper, Landmark, AlertTriangle } from "lucide-react";
 import type { WatchlistItem, BasketBreakdown, WatchlistRange } from "@/types";
-import { stageColor, stageLabel, stageDirection, isStage } from "@/lib/stages";
+import { StageCell } from "@/components/StageCell";
 import { formatPrice, formatLargeNumber } from "@/lib/utils";
 
 /** The grid the rows and the sticky header both use -- declared once and imported
@@ -103,7 +103,6 @@ export function WatchlistRow({
   onSelect: () => void;
   onRemove: () => void;
 }) {
-  const dir = stageDirection(item.previous_label, item.label);
   const rsi = item.rsi_14;
   const overbought = rsi != null && rsi >= 70;
   const oversold = rsi != null && rsi <= 30;
@@ -155,28 +154,7 @@ export function WatchlistRow({
           </div>
         </div>
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 rounded-full shrink-0"
-              style={{ background: stageColor(item.label) }}
-            />
-            <span className="text-[13px] font-medium" style={{ color: stageColor(item.label) }}>
-              {isStage(item.label) ? stageLabel(item.label) : "—"}
-            </span>
-          </div>
-          {/* Rendered only on a real change, so this sub-column can be scanned
-              for the watched tickers that actually moved. */}
-          {dir && (
-            <div
-              className="ml-[13px] mt-0.5 text-[11.5px]"
-              style={{ color: dir === "up" ? "var(--up-c)" : "var(--down-c)" }}
-            >
-              {dir === "up" ? "↑" : "↓"} from {stageLabel(item.previous_label as never)}
-            </div>
-          )}
-        </div>
+        <StageCell stage={item.stage} previous={item.previous_stage} tone={item.tone} />
 
         <div className="min-w-0">
           {item.momentum_score != null && (

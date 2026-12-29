@@ -17,6 +17,7 @@ from app.services.momentum import (
     FILING_SOURCE_TYPES,
 )
 from app.services.extraction import generate_theme_description, generate_theme_impact_analysis
+from app.services.stages import load_stage_fields
 from app.services.theme_index import get_theme_index
 
 router = APIRouter(prefix="/themes", tags=["themes"])
@@ -46,6 +47,7 @@ async def get_trending_themes(
     if rows is not None:
         theme_ids = [row["parent"].id for row in rows]
         extras = await get_theme_momentum_extras(db, theme_ids)
+        stages = await load_stage_fields(db, theme_ids, ThemeMention)
         results = [
             ThemeMomentumResponse(
                 id=row["parent"].id,
@@ -61,6 +63,7 @@ async def get_trending_themes(
                 ai_summary=row["ai_summary"],
                 label=sentiment_to_label(row["avg_sentiment"]),
                 previous_label=extras.get(row["parent"].id, {}).get("previous_label"),
+                **stages[row["parent"].id],
                 computed_at=row["computed_at"],
             )
             for row in rows
@@ -84,6 +87,7 @@ async def get_trending_themes(
     total = (await db.execute(count_q)).scalar()
     rows = (await db.execute(q.offset(offset).limit(limit))).all()
 
+    stages = await load_stage_fields(db, [theme.id for theme, _ in rows], ThemeMention)
     results = []
     for theme, momentum in rows:
         results.append(
@@ -101,6 +105,7 @@ async def get_trending_themes(
                 ai_summary=momentum.ai_summary,
                 label=momentum.label,
                 previous_label=momentum.previous_label,
+                **stages[theme.id],
                 computed_at=momentum.computed_at,
             )
         )
