@@ -35,7 +35,8 @@ from app.services import market_data
 from app.services.calls import get_stock_calls, get_stock_call_summary
 from app.services.insiders import get_stock_insider_summary, get_stock_insider_transactions
 from app.config import settings
-from app.services.research import load_rsi, load_day_change, load_mention_sparklines, load_signal_history
+from app.services.research import load_rsi, load_day_change, load_mention_sparklines
+from app.services.stages import load_coverage_history, load_stage_fields
 from app.services.stories import get_stock_stories
 from app.services.signals import get_stock_signals
 from app.services.extraction import condense_company_description, generate_narrative_summary
@@ -100,6 +101,7 @@ async def get_trending_stocks(
         day_change = await load_day_change(db, stock_ids)
         sparklines = await load_mention_sparklines(db, stock_ids)
         narrative = await _narrative_fields(db, stock_ids)
+        stages = await load_stage_fields(db, stock_ids)
         results = [
             StockMomentumResponse(
                 id=row["parent"].id,
@@ -118,6 +120,7 @@ async def get_trending_stocks(
                 ai_summary=row["ai_summary"],
                 label=sentiment_to_label(row["avg_sentiment"]),
                 previous_label=extras.get(row["parent"].id, {}).get("previous_label"),
+                **stages[row["parent"].id],
                 current_price=extras.get(row["parent"].id, {}).get("current_price"),
                 market_cap=extras.get(row["parent"].id, {}).get("market_cap"),
                 novelty_7d=row.get("novelty_7d"),
@@ -156,6 +159,7 @@ async def get_trending_stocks(
     day_change = await load_day_change(db, stock_ids)
     sparklines = await load_mention_sparklines(db, stock_ids)
     narrative = await _narrative_fields(db, stock_ids)
+    stages = await load_stage_fields(db, stock_ids)
 
     results = []
     for stock, momentum in rows:
@@ -177,6 +181,7 @@ async def get_trending_stocks(
                 ai_summary=momentum.ai_summary,
                 label=momentum.label,
                 previous_label=momentum.previous_label,
+                **stages[stock.id],
                 current_price=momentum.current_price,
                 market_cap=momentum.market_cap,
                 novelty_7d=momentum.novelty_7d,
@@ -326,12 +331,14 @@ async def get_stock_signal_history(
     """Dates this stock entered each narrative stage, newest first.
 
     Fetched on demand by the stocks-list detail panel rather than included in
-    /trending: it is one query per stock, and the list renders 100 of them."""
+    /trending: it reads the stock on each of the last 120 days, and the list
+    renders 100 of them."""
     stock = (await db.execute(select(Stock).where(Stock.ticker == ticker.upper()))).scalar_one_or_none()
     if stock is None:
         raise HTTPException(status_code=404, detail=f"{ticker.upper()} is not tracked")
 
-    return {"ticker": stock.ticker, "history": await load_signal_history(db, stock.id, limit=limit)}
+    history = await load_coverage_history(db)
+    return {"ticker": stock.ticker, "history": history.transitions(stock.id, datetime.utcnow())[:limit]}
 
 
 @router.get("/{ticker}/insiders")

@@ -6,6 +6,7 @@ import { EarlyAccessForm } from "@/components/landing/EarlyAccessForm";
 import { NarrativePriceChart } from "@/components/landing/NarrativePriceChart";
 import { PipelineFlow } from "@/components/landing/PipelineFlow";
 import { StoryMarquee } from "@/components/landing/StoryMarquee";
+import { STAGES, STAGE_COLOR, STAGE_HELP, stageLabel } from "@/lib/stages";
 
 export const metadata: Metadata = {
   title: "Murmur — Hear what the market is saying. See if it mattered.",
@@ -24,16 +25,8 @@ const CORPUS = {
   themes: "211",
 };
 
-/** The product's five narrative stages, weakest to strongest. This ordering is
- *  the page's structural device: the stage rail below is a real sequence a stock
- *  moves through, not decorative numbering. */
-const STAGES = [
-  { name: "Fading", color: "var(--stage-fading)", blurb: "Coverage is drying up." },
-  { name: "Emerging", color: "var(--stage-emerging)", blurb: "First mentions appear." },
-  { name: "Building", color: "var(--stage-building)", blurb: "Attention is accumulating." },
-  { name: "Mixed", color: "var(--stage-mixed)", blurb: "The story splits." },
-  { name: "Positive", color: "var(--stage-positive)", blurb: "Consensus forms." },
-];
+/** The life cycle a story moves through, from the same definitions the app uses. */
+const STAGE_RAIL = STAGES.map((s) => ({ name: stageLabel(s), color: STAGE_COLOR[s], blurb: STAGE_HELP[s] }));
 
 const SOURCES = [
   { label: "SEC filings", detail: "10-K · 10-Q · 8-K · Form 4" },
@@ -143,13 +136,13 @@ export default function LandingPage() {
               Every stock sits somewhere on the arc.
             </h2>
             <p className="mt-4 text-[15px] leading-[1.65] text-[#a9a7a3]">
-              A narrative has a shape. Murmur places each ticker on it and records the date
-              it moved, so you can see a story forming rather than guessing from a price.
+              A stage says how much a stock is being talked about. Tone is separate: positive, mixed
+              or negative. So you can tell a story that is building from one that is building and turning sour.
             </p>
           </div>
 
-          <ol className="mt-10 grid gap-px overflow-hidden rounded-md border border-[#1c1c1f] bg-[#1c1c1f] sm:grid-cols-5">
-            {STAGES.map((s) => (
+          <ol className="mt-10 grid gap-px overflow-hidden rounded-md border border-[#1c1c1f] bg-[#1c1c1f] sm:grid-cols-2 lg:grid-cols-3">
+            {STAGE_RAIL.map((s) => (
               <li key={s.name} className="bg-[#0e0e10] p-5">
                 <div className="flex items-center gap-2">
                   <span

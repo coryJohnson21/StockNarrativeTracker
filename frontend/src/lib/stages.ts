@@ -1,33 +1,36 @@
-import type { Stage } from "@/types";
+import type { Stage, Tone } from "@/types";
 
-/** The five narrative stages, weakest to strongest.
- *
- *  Building and Mixed are deliberately equal rank (index 2 and 2): "attention is
- *  accumulating" and "opinion is split" are different situations, not one better
- *  than the other, so moving between them is not an upgrade or a downgrade. The
- *  spec's ordering is Fading < Emerging < Building = Mixed < Positive. */
-const RANK: Record<Stage, number> = {
-  fading: 0,
-  emerging: 1,
-  building: 2,
-  mixed: 2,
-  positive: 3,
-};
-
-/** Display order for the filter pills: strongest first, so the most actionable
- *  stages sit where the eye lands. */
-export const STAGES: Stage[] = ["positive", "building", "mixed", "emerging", "fading"];
+/** The narrative life cycle, in order. A sequence, not a ranking: moving from
+ *  Crowded to Fading is not a downgrade, so transitions are never drawn as up or
+ *  down. Mirrors backend/app/services/stages.py. */
+export const STAGES: Stage[] = ["emerging", "building", "crowded", "steady", "fading", "quiet"];
 
 export const STAGE_COLOR: Record<Stage, string> = {
-  positive: "var(--stage-positive)",
-  building: "var(--stage-building)",
-  mixed: "var(--stage-mixed)",
   emerging: "var(--stage-emerging)",
+  building: "var(--stage-building)",
+  crowded: "var(--stage-crowded)",
+  steady: "var(--stage-steady)",
   fading: "var(--stage-fading)",
+  quiet: "var(--stage-quiet)",
+};
+
+export const STAGE_HELP: Record<Stage, string> = {
+  emerging: "First covered in the last 30 days, by at least two sources.",
+  building: "Mentions are running above their recent pace.",
+  crowded: "Heavy, one-sided coverage repeating the same points.",
+  steady: "Mentions are in line with their recent pace.",
+  fading: "Mentions are running below their recent pace.",
+  quiet: "Little or no coverage in the last 30 days.",
+};
+
+const TONE_COLOR: Record<Tone, string> = {
+  positive: "var(--up-c)",
+  mixed: "hsl(var(--muted-foreground))",
+  negative: "var(--down-c)",
 };
 
 export function isStage(v?: string | null): v is Stage {
-  return !!v && v in RANK;
+  return !!v && v in STAGE_COLOR;
 }
 
 export function stageLabel(s: Stage): string {
@@ -38,11 +41,16 @@ export function stageColor(s?: string | null): string {
   return isStage(s) ? STAGE_COLOR[s] : "hsl(var(--muted-foreground))";
 }
 
-/** "up" | "down" | null for a transition. Null when either stage is unknown or
- *  the two rank equally -- an equal-rank move is a change of character, not a
- *  promotion, and drawing an arrow on it would assert something false. */
-export function stageDirection(from?: string | null, to?: string | null): "up" | "down" | null {
-  if (!isStage(from) || !isStage(to)) return null;
-  if (RANK[to] === RANK[from]) return null;
-  return RANK[to] > RANK[from] ? "up" : "down";
+/** The tone in words. Below three mentions from two sources there isn't one. */
+export function toneText(tone?: Tone | null): string {
+  return tone ? `${tone.charAt(0).toUpperCase()}${tone.slice(1)} tone` : "Not enough data";
+}
+
+export function toneColor(tone?: Tone | null): string {
+  return tone ? TONE_COLOR[tone] : "hsl(var(--muted-foreground))";
+}
+
+/** The stage a week ago, when it was different. */
+export function changedFrom(previous?: Stage | null, current?: Stage | null): Stage | null {
+  return previous && current && previous !== current ? previous : null;
 }

@@ -214,7 +214,7 @@ export default function WatchlistPage() {
   }, [visible, selected, router]);
 
   const moved = useMemo(
-    () => items.filter((i) => i.previous_label && i.previous_label !== i.label).length,
+    () => items.filter((i) => i.previous_stage && i.stage && i.previous_stage !== i.stage).length,
     [items]
   );
 
@@ -245,7 +245,7 @@ export default function WatchlistPage() {
             Watchlist
           </h1>
           <p className="font-mono text-[12px] text-[#6f6f75]">
-            {items.length} tracked · {moved} changed signal
+            {items.length} tracked · {moved} changed stage this week
             {range !== "all" && " · counts vs prior window"}
           </p>
         </div>
@@ -288,7 +288,7 @@ export default function WatchlistPage() {
       >
         <div className="grid min-w-0 gap-[14px]" style={{ gridTemplateColumns: WATCH_COL1_GRID }}>
           {header("TICKER", "ticker")}
-          {header("SIGNAL", "momentum_score")}
+          {header("STAGE", "momentum_score")}
           {header("ADDED", "added_at")}
         </div>
         {/* Sits over the basket strip: "mentions" sorts on the totals shown,

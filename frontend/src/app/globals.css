@@ -43,14 +43,15 @@
     --murmur-paper: 40 20% 95%;
     --murmur-knockout: hsl(var(--background));
 
-    /* Narrative stage colours (spec 1b). One hue per stage so a column of them
-       reads as categories, not as a heat scale. Building is blue rather than a
-       green/red tone because accumulating attention is not itself directional. */
-    --stage-positive: oklch(0.8 0.15 150);
-    --stage-building: oklch(0.78 0.11 245);
-    --stage-mixed: oklch(0.82 0.13 75);
+    /* Narrative stage colours. One hue per stage so a column of them reads as
+       categories, not as a heat scale. None is green or bright red: a stage says how
+       much coverage there is, not which way it points. */
     --stage-emerging: oklch(0.78 0.12 300);
-    --stage-fading: oklch(0.7 0.14 25);
+    --stage-building: oklch(0.78 0.11 245);
+    --stage-crowded: oklch(0.82 0.13 75);
+    --stage-steady: oklch(0.8 0.05 200);
+    --stage-fading: oklch(0.68 0.08 40);
+    --stage-quiet: oklch(0.58 0.01 260);
 
     /* Direction (gains/losses, sentiment sign) as oklch per the 1b spec. These
        sit alongside the older --up/--down HSL pair, which Tailwind exposes as

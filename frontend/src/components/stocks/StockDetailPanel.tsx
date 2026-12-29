@@ -120,7 +120,7 @@ export function StockDetailPanel({ stock }: { stock: StockTrending }) {
       )}
 
       <div className="space-y-2">
-        <SectionLabel>SIGNAL HISTORY</SectionLabel>
+        <SectionLabel>STAGE HISTORY</SectionLabel>
         {history === null ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
         ) : history.length === 0 ? (
