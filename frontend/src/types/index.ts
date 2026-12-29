@@ -1,6 +1,6 @@
 export interface Source {
   id: string;
-  type: "youtube" | "upload" | "earnings_call" | "10-K" | "10-Q" | "8-K" | "podcast" | "news" | "reddit" | "twitter" | "x";
+  type: "youtube" | "upload" | "earnings_call" | "10-K" | "10-Q" | "8-K" | "podcast" | "news" | "newsletter" | "reddit" | "twitter" | "x";
   url?: string;
   title?: string;
   channel?: string;

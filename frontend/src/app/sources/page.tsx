@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Database, RefreshCw, Trash2, Loader2, Youtube, FileText, Landmark, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
+import { Database, RefreshCw, Trash2, Loader2, Youtube, FileText, Landmark, Mail, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +21,7 @@ const statusVariant: Record<string, "default" | "secondary" | "bullish" | "beari
 };
 
 function hasExtractionPanel(type: string) {
-  return ["podcast", "news", "youtube", "10-K", "10-Q", "8-K"].includes(type);
+  return ["podcast", "news", "newsletter", "youtube", "10-K", "10-Q", "8-K"].includes(type);
 }
 
 function ExtractionPanel({ sourceId }: { sourceId: string }) {
@@ -147,12 +147,17 @@ function SourcesTable() {
                             <Youtube className="h-4 w-4 text-red-400 shrink-0" />
                           ) : source.type === "10-K" || source.type === "10-Q" || source.type === "8-K" ? (
                             <Landmark className="h-4 w-4 text-emerald-400 shrink-0" />
+                          ) : source.type === "newsletter" ? (
+                            <Mail className="h-4 w-4 text-amber-400 shrink-0" />
                           ) : (
                             <FileText className="h-4 w-4 text-blue-400 shrink-0" />
                           )}
                           <div className="min-w-0">
                             <p className="font-medium truncate">{source.title || "Untitled"}</p>
                             <div className="flex items-center gap-3 mt-0.5">
+                              {source.type === "newsletter" && (
+                                <span className="text-xs text-muted-foreground">Newsletter</span>
+                              )}
                               {hasExtractionPanel(source.type) && source.status === "completed" && (
                                 <span className="text-xs text-primary flex items-center gap-0.5">
                                   {expandedId === source.id

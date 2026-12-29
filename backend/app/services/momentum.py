@@ -25,7 +25,7 @@ FILING_SOURCE_TYPES = ("10-K", "10-Q", "8-K", "earnings_call")
 # still recognised here but excluded from every metric; see EXCLUDED_SOURCE_TYPES.
 YOUTUBE_SOURCE_TYPES = ("youtube",)
 PODCAST_SOURCE_TYPES = ("podcast",)
-NEWS_SOURCE_TYPES = ("news", "cnbc", "bloomberg")
+NEWS_SOURCE_TYPES = ("news", "cnbc", "bloomberg", "newsletter")
 REDDIT_SOURCE_TYPES = ("reddit", "wallstreetbets", "r/wallstreetbets", "r/stocks")
 TWITTER_SOURCE_TYPES = ("twitter", "x")
 
