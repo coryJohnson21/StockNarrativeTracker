@@ -39,6 +39,21 @@ class Settings(BaseSettings):
     # ever returns genuinely new posts, so a generous ceiling costs nothing extra
     # while stopping a busy account's backlog from being truncated.
     x_max_results: int = 50
+    # Weekday email of what changed since the last one (services/digest.py). Off by
+    # default: it sends mail and makes one gpt-4o call a day.
+    enable_morning_brief: bool = False
+    morning_brief_time: str = "07:00"  # 24-hour HH:MM in the timezone below
+    morning_brief_timezone: str = "America/New_York"
+    # Where links in the email point: the frontend's address.
+    app_base_url: str = "http://localhost:3000"
+    email_provider: str = ""  # "resend" or "smtp"
+    email_from: str = ""
+    email_to: str = ""  # comma-separated
+    resend_api_key: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587  # 465 uses TLS from the start; any other port uses STARTTLS
+    smtp_username: str = ""
+    smtp_password: str = ""
 
     @property
     def has_x(self) -> bool:

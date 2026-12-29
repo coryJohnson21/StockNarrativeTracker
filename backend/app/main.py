@@ -12,6 +12,7 @@ from app.tasks.sec_scan import scan_all_sp500
 from app.tasks.podcast_poll import poll_all_feeds
 from app.tasks.reddit_poll import poll_all_subreddits
 from app.tasks.x_poll import poll_all_x_feeds
+from app.tasks.morning_brief import run_schedule as send_morning_briefs
 from app.models.models import RedditFeed
 from sqlalchemy import select
 
@@ -142,6 +143,11 @@ async def lifespan(app: FastAPI):
         logger.info("Auto-ingest enabled: periodic podcast/Reddit/X polling + market data + daily research refresh started")
     else:
         logger.info("Auto-ingest disabled (ENABLE_AUTO_INGEST not set); use on-demand endpoints")
+
+    if settings.enable_morning_brief:
+        tasks.append(asyncio.create_task(send_morning_briefs()))
+    else:
+        logger.info("Morning brief disabled (ENABLE_MORNING_BRIEF not set)")
     yield
     for t in tasks:
         t.cancel()
