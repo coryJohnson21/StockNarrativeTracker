@@ -80,10 +80,27 @@ def test_crowded_is_loud_one_sided_and_repetitive():
     assert CoverageHistory(fresh + others).read("A", NOW).stage == "building"
 
 
+def test_a_one_day_blip_does_not_change_the_stage():
+    # Prior coverage keeps the pace steady; a burst on the last day lifts it to building.
+    steady = [mention(d) for d in (60, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10, 8, 6, 4, 2)]
+    burst = [mention(0, source=f"burst-{i}") for i in range(6)]
+    filler = [mention(d, pid=f"P{d}", source=f"f{d}") for d in range(30)]
+    h = CoverageHistory(steady + burst + filler)
+    assert h._raw_stage("A", NOW) == "building"
+    assert h.stage("A", NOW) == "steady"
+    assert h.stage("A", NOW + timedelta(days=1)) == "building"      # held for a second day
+
+
+def test_confirmation_uses_nothing_published_later():
+    early = [mention(d) for d in (12, 11, 10)]
+    at = NOW - timedelta(days=9)
+    assert CoverageHistory(early).stage("A", at) == CoverageHistory(early + [mention(1), mention(0)]).stage("A", at)
+
+
 def test_transitions_are_newest_first_and_skip_the_silence_before_coverage():
     h = CoverageHistory([mention(d) for d in (12, 11, 10)])
     t = h.transitions("A", NOW, days=60)
-    assert t[-1] == {"date": (NOW - timedelta(days=11)).date().isoformat(), "stage": "emerging"}
+    assert t[-1] == {"date": (NOW - timedelta(days=10)).date().isoformat(), "stage": "emerging"}
     assert [x["date"] for x in t] == sorted((x["date"] for x in t), reverse=True)
 
 

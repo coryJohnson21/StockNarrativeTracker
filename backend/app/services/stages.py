@@ -36,6 +36,10 @@ FADING_PACE = 0.8
 TONE_THRESHOLD = 20.0
 # "Previous stage" is the reading this long ago.
 COMPARE_DAYS = 7
+# A new stage has to hold for two daily readings in a row before it is adopted, so one
+# mention crossing a threshold doesn't flip the label for a day. How far back to look
+# for the last stage that did hold.
+CONFIRM_LOOKBACK_DAYS = 14
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,10 @@ def classify_stage(c: Coverage, volume_ratio: float, crowded: bool = False) -> s
     if p >= BUILDING_PACE:
         return "building"
     return "fading" if p <= FADING_PACE else "steady"
+
+
+def _day_end(day: date) -> datetime:
+    return datetime.combine(day, time.max)
 
 
 class CoverageHistory:
@@ -141,24 +149,38 @@ class CoverageHistory:
         ties = sum(c == recent for c in counts)
         return (below + 0.5 * ties) / len(counts) if counts else 0.0
 
-    def read(self, parent_id, at: datetime) -> Reading:
+    def _raw_stage(self, parent_id, at: datetime) -> str:
         c = self.coverage(parent_id, at)
         # The percentile scans every stock, so first ask whether it could matter.
         crowded = (
             crowding_signal(1.0, c.sentiment, c.novelty, c.recent) is not None
             and crowding_signal(self._attention_percentile(c.recent, at), c.sentiment, c.novelty, c.recent) is not None
         )
-        return Reading(classify_stage(c, self.volume_ratio(at), crowded), classify_tone(c))
+        return classify_stage(c, self.volume_ratio(at), crowded)
+
+    def stage(self, parent_id, at: datetime) -> str:
+        """The latest stage that held for two daily readings in a row: `at` itself, then
+        the end of each day before it. Uses nothing published after `at`."""
+        newest = current = self._raw_stage(parent_id, at)
+        for back in range(1, CONFIRM_LOOKBACK_DAYS + 1):
+            day_before = self._raw_stage(parent_id, _day_end(at.date() - timedelta(days=back)))
+            if day_before == current:
+                return current
+            current = day_before
+        return newest
+
+    def read(self, parent_id, at: datetime) -> Reading:
+        return Reading(self.stage(parent_id, at), classify_tone(self.coverage(parent_id, at)))
 
     def transitions(self, parent_id, until: datetime, days: int = 120) -> list[dict]:
         """The days a stock entered each stage over the last `days`, newest first."""
         out: list[dict] = []
         previous = None
         for back in range(days, -1, -1):
-            at = until - timedelta(days=back)
-            stage = self.read(parent_id, at).stage
+            day = until.date() - timedelta(days=back)
+            stage = self.stage(parent_id, _day_end(day) if back else until)
             if stage != previous and (previous is not None or stage != "quiet"):
-                out.append({"date": at.date().isoformat(), "stage": stage})
+                out.append({"date": day.isoformat(), "stage": stage})
             previous = stage
         return out[::-1]
 
@@ -287,13 +309,13 @@ async def run_stage_backtest(db: AsyncSession, horizon: int = 20) -> dict:
     days: list[tuple[int, date]] = [
         (i, d) for i, d in enumerate(bench.dates)
         if i + 1 + horizon < len(bench.dates)
-        and history.window_total(datetime.combine(d, time.max)) >= MIN_WINDOW_MENTIONS
+        and history.window_total(_day_end(d)) >= MIN_WINDOW_MENTIONS
     ]
     index = {pid: {d: i for i, d in enumerate(prices[pid].dates)} for pid in history.parent_ids if pid in prices}
     previous: dict = {}
     obs: list[StageObservation] = []
     for i, d in days:
-        at = datetime.combine(d, time.max)
+        at = _day_end(d)
         opens, closes = bench.dates[i + 1], bench.dates[i + 1 + horizon]
         market = bench.closes[i + 1 + horizon] / bench.closes[i + 1] - 1
         for pid, where in index.items():
