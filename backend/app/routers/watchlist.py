@@ -14,6 +14,7 @@ from app.services.momentum import (
     DEFAULT_WATCHLIST_RANGE,
 )
 from app.services.research import load_rsi, load_day_change, load_mention_sparklines
+from app.services.stages import load_stage_fields
 from app.services.symbols import resolve_symbol
 
 router = APIRouter(prefix="/watchlist", tags=["watchlist"])
@@ -27,6 +28,7 @@ def _item_response(
     rsi: dict,
     day_change: dict,
     sparklines: dict,
+    stages: dict,
 ) -> WatchlistItemResponse:
     """Assemble one row from data already loaded in bulk -- this does no I/O, which
     is what keeps the list endpoint at a fixed number of queries."""
@@ -49,6 +51,7 @@ def _item_response(
         baskets=baskets.get(stock.id, empty_basket_breakdown()),
         label=momentum.label if momentum else None,
         previous_label=momentum.previous_label if momentum else None,
+        **stages.get(stock.id, {}),
         current_price=momentum.current_price if momentum else None,
         market_cap=momentum.market_cap if momentum else None,
         rsi_14=rsi.get(stock.id),
@@ -93,9 +96,10 @@ async def list_watchlist(
     rsi = await load_rsi(db, stock_ids)
     day_change = await load_day_change(db, stock_ids)
     sparklines = await load_mention_sparklines(db, stock_ids)
+    stages = await load_stage_fields(db, stock_ids)
 
     items = [
-        _item_response(item, stock, momentum, baskets, rsi, day_change, sparklines)
+        _item_response(item, stock, momentum, baskets, rsi, day_change, sparklines, stages)
         for item, stock, momentum in rows
     ]
     return {"items": items, "range": range}
@@ -108,7 +112,7 @@ async def _single_item(db: AsyncSession, item: WatchlistItem, range_: str) -> Wa
     ).scalar_one_or_none()
 
     if stock is None:
-        return _item_response(item, None, None, {}, {}, {}, {})
+        return _item_response(item, None, None, {}, {}, {}, {}, {})
 
     momentum = (
         await db.execute(select(StockMomentum).where(StockMomentum.stock_id == stock.id))
@@ -123,6 +127,7 @@ async def _single_item(db: AsyncSession, item: WatchlistItem, range_: str) -> Wa
         await load_rsi(db, ids),
         await load_day_change(db, ids),
         await load_mention_sparklines(db, ids),
+        await load_stage_fields(db, ids),
     )
 
 

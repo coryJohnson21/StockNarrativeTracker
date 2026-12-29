@@ -765,30 +765,3 @@ async def get_research_status(db: AsyncSession) -> dict:
         "benchmark_available": bool(bench),
         "horizons": list(HORIZONS),
     }
-
-
-async def load_signal_history(db: AsyncSession, stock_id, limit: int = 8) -> list[dict]:
-    """Stage transitions for one stock, newest first, from momentum_snapshots.
-
-    Snapshots are daily, so consecutive rows usually carry the same label; only
-    the days where it actually changed are interesting, and this collapses runs
-    to their first day -- the date a stage was *entered*, which is what the
-    detail panel's history list means.
-
-    Scanned oldest-first so a run's start is the row kept, then reversed."""
-    rows = (
-        await db.execute(
-            select(MomentumSnapshot.date, MomentumSnapshot.label)
-            .where(MomentumSnapshot.stock_id == stock_id, MomentumSnapshot.label.isnot(None))
-            .order_by(MomentumSnapshot.date)
-        )
-    ).all()
-
-    transitions: list[dict] = []
-    prev = None
-    for d, label in rows:
-        if label != prev:
-            transitions.append({"date": d.isoformat(), "stage": label})
-            prev = label
-
-    return list(reversed(transitions))[:limit]
