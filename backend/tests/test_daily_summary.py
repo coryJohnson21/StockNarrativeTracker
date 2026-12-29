@@ -176,6 +176,16 @@ def test_headline_never_contradicts_the_indexes(text, sp, nasdaq, expected):
     assert ds.checked_headline(text, _indexes(sp, nasdaq)) == expected
 
 
+def test_headline_does_not_blame_a_world_event_for_the_market():
+    world = [{"name": "US launches precision strike on Cuba"}]
+    down = _indexes(-1, -1)
+    fixed = "US launches precision strike on Cuba; stocks close lower"
+    assert ds.checked_headline("Markets dip amid US precision strike on Cuba", down, world) == fixed
+    assert ds.checked_headline(fixed, down, world) == fixed
+    other = "Stocks slip ahead of Wednesday's inflation report"
+    assert ds.checked_headline(other, down, world) == other
+
+
 def test_no_headline_without_market_data():
     assert ds.checked_headline(None, []) is None
 

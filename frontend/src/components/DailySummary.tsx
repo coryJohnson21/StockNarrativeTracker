@@ -85,6 +85,23 @@ function Markets({ summary }: { summary: Summary }) {
   );
 }
 
+function WorldEvents({ summary }: { summary: Summary }) {
+  return (
+    <ul className="divide-y divide-border/60">
+      {summary.world_events.map((e) => (
+        <li key={e.name} className="py-3.5 first:pt-0 last:pb-0">
+          <p className="text-xs text-muted-foreground">
+            {e.outlets.length > 1 ? `${e.outlets.length} outlets` : `Reported by ${e.outlets[0]}`}
+            {e.sectors.length > 0 && ` · Affects ${e.sectors.join(", ")}`}
+          </p>
+          <p className="mt-1 text-[15px] font-medium leading-snug">{e.name}</p>
+          <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-foreground/70">{e.summary}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function BigStories({ summary }: { summary: Summary }) {
   if (summary.stories.length === 0) {
     return <p className="text-sm text-muted-foreground">No major company news in the last three days.</p>;
@@ -208,9 +225,16 @@ export function DailySummary() {
             <p className="mt-2 max-w-[80ch] text-sm leading-relaxed text-foreground/70">{summary.macro}</p>
           )}
           <div className="mt-6 grid grid-cols-1 gap-x-12 gap-y-8 border-t border-border/60 pt-6 lg:grid-cols-[3fr_2fr]">
-            <Column title="Biggest stories">
-              <BigStories summary={summary} />
-            </Column>
+            <div className="space-y-8">
+              {summary.world_events.length > 0 && (
+                <Column title="World events">
+                  <WorldEvents summary={summary} />
+                </Column>
+              )}
+              <Column title="Biggest stories">
+                <BigStories summary={summary} />
+              </Column>
+            </div>
             <Column title="Coming up">
               <Upcoming summary={summary} />
             </Column>
