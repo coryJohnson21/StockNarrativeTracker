@@ -53,7 +53,7 @@ export default function LandingPage() {
           use for Watchlist or Insiders until they are inside the product. */}
       <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-[#0b0b0c]/70 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-6 px-6">
-          <Link href="/" className="flex items-center">
+          <Link href="/" className="logo-link flex items-center">
             <MurmurLogo markSize={20} />
           </Link>
           <nav className="ml-auto flex items-center gap-5">

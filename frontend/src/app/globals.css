@@ -160,6 +160,11 @@
   opacity: 0;
   animation: landing-beacon 1.6s 0.6s ease-out 3;
 }
+/* Hovering the logo redraws its soundwave once. */
+.logo-link:hover .murmur-wave {
+  stroke-dasharray: 1;
+  animation: landing-draw 0.9s ease-out;
+}
 @keyframes landing-draw {
   from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
@@ -172,5 +177,5 @@
   to { transform: scale(4.5); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .landing-draw, .landing-fade, .landing-beacon { animation: none; }
+  .landing-draw, .landing-fade, .landing-beacon, .logo-link:hover .murmur-wave { animation: none; }
 }
