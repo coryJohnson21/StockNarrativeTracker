@@ -142,3 +142,35 @@
     box-shadow: inset 0 -1px 0 hsl(var(--border));
   }
 }
+
+/* Landing page. The chart draws in once per story; its beacon pulses three times. */
+.marquee-fade {
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+.landing-draw {
+  stroke-dasharray: 1;
+  animation: landing-draw 1.1s ease-out both;
+}
+.landing-fade {
+  animation: landing-fade 0.6s 0.7s ease-out both;
+}
+.landing-beacon {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: landing-beacon 1.6s 0.6s ease-out 3;
+}
+@keyframes landing-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes landing-fade {
+  from { opacity: 0; }
+}
+@keyframes landing-beacon {
+  from { transform: scale(1); opacity: 0.6; }
+  to { transform: scale(4.5); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-draw, .landing-fade, .landing-beacon { animation: none; }
+}
