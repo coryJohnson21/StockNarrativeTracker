@@ -10,7 +10,7 @@ import { StoryMarquee } from "@/components/landing/StoryMarquee";
 export const metadata: Metadata = {
   title: "Murmur — Hear what the market is saying. See if it mattered.",
   description:
-    "Murmur ingests earnings calls, SEC filings, podcasts and X to surface breaking investment narratives, then tracks what happened next against SPY.",
+    "Murmur ingests SEC filings, earnings releases, podcasts and X to surface breaking investment narratives, then tracks what happened next against SPY.",
 };
 
 /** Figures quoted on the page. Hard-coded rather than fetched: this is a public
@@ -37,7 +37,7 @@ const STAGES = [
 
 const SOURCES = [
   { label: "SEC filings", detail: "10-K · 10-Q · 8-K · Form 4" },
-  { label: "Earnings calls", detail: "Transcripts, parsed" },
+  { label: "Earnings releases", detail: "Filed with the SEC as 8-Ks" },
   { label: "Financial media", detail: "CNBC, Bloomberg, YouTube" },
   { label: "Podcasts", detail: "Transcribed on ingest" },
   { label: "X", detail: "Tracked accounts and searches" },
@@ -88,7 +88,7 @@ export default function LandingPage() {
               Hear what the market is saying. See if it mattered.
             </h1>
             <p className="mt-5 max-w-[48ch] text-[16px] leading-[1.6] text-[#a9a7a3]">
-              Murmur ingests earnings calls, SEC filings, podcasts and X to surface breaking investment
+              Murmur ingests SEC filings, earnings releases, podcasts and X to surface breaking investment
               narratives, then tracks what happened next against SPY.
             </p>
             <div className="mt-8">
@@ -107,7 +107,7 @@ export default function LandingPage() {
             How Murmur works
           </h2>
           <p className="mt-4 max-w-[62ch] text-[15px] leading-[1.65] text-[#a9a7a3]">
-            Filings, calls, podcasts and posts go in. Out come stories, each with its sources and what the stock did next.
+            Filings, earnings releases, podcasts and posts go in. Out come stories, each with its sources and what the stock did next.
           </p>
           <div className="mt-10">
             <PipelineFlow />

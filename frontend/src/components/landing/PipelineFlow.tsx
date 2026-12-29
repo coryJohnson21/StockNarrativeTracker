@@ -1,4 +1,4 @@
-import { AudioLines, FileText, Play } from "lucide-react";
+import { AudioLines, FileText, Receipt } from "lucide-react";
 import { MurmurMark } from "@/components/brand/MurmurMark";
 import { formatDay } from "@/lib/stories";
 import { STORIES } from "./data";
@@ -25,8 +25,8 @@ function Bars() {
 
 const INPUTS = [
   { icon: <FileText className="h-4 w-4" />, label: "SEC filings", detail: "10-K, 10-Q, 8-K and Form 4" },
-  { icon: <AudioLines className="h-4 w-4" />, label: "Earnings calls", detail: "Transcripts, parsed", extra: <Bars /> },
-  { icon: <Play className="h-4 w-4" />, label: "Podcasts and video", detail: "Transcribed on arrival" },
+  { icon: <Receipt className="h-4 w-4" />, label: "Earnings releases", detail: "Filed with the SEC as 8-Ks" },
+  { icon: <AudioLines className="h-4 w-4" />, label: "Podcasts and video", detail: "Transcribed on arrival", extra: <Bars /> },
   { icon: <span className="block w-4 text-center font-mono text-[14px] leading-none">X</span>, label: "X posts", detail: "Tracked accounts and searches" },
 ];
 
