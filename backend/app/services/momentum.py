@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, distinct, case, desc, null
+from sqlalchemy import select, func, and_, or_, distinct, case, desc, null
 from app.models.models import (
     Stock, Theme, StockMention, ThemeMention,
     StockMomentum, ThemeMomentum, Source,
@@ -880,6 +880,8 @@ async def refresh_market_data_cache(db: AsyncSession) -> None:
 
     rows = (await db.execute(
         select(Stock, StockMomentum).join(StockMomentum, Stock.id == StockMomentum.stock_id)
+        # A symbol that belongs to another company would be priced as that company.
+        .where(or_(Stock.symbol_status == "ok", Stock.symbol_status.is_(None)))
     )).all()
 
     for stock, momentum in rows:

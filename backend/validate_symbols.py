@@ -53,7 +53,7 @@ async def main() -> None:
 
         async with httpx.AsyncClient() as client:
             for i, stock in enumerate(stocks):
-                result = await resolve_symbol(stock.ticker, client)
+                result = await resolve_symbol(stock.ticker, client, stock.company_name)
                 if result is None:
                     failed += 1
                     counts["lookup failed"] += 1
