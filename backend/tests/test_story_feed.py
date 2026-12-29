@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from collections import namedtuple
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
@@ -156,6 +157,11 @@ def _sql(stmt):
     return str(stmt.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})).lower()
 
 
+# load_story_cards reads most columns by position and the speaker by name.
+_Member = namedtuple("_Member", "story_id at sentiment context source_id title channel type url novelty "
+                     "speaker_name speaker_role speaker_company is_executive_remark", defaults=(None, None, None, False))
+
+
 def _feed_db():
     big, small = uuid.uuid4(), uuid.uuid4()
     nvda, acme, spy = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
@@ -164,8 +170,8 @@ def _feed_db():
         return SimpleNamespace(id=sid, stock_id=stock_id, headline=headline, kind="event")
 
     def row(sid, hours_ago, context, channel, novelty):
-        return (sid, NOW - timedelta(hours=hours_ago), 40.0, context, uuid.uuid4(), "Ep", channel, "podcast",
-                f"https://x/{channel}", novelty)
+        return _Member(sid, NOW - timedelta(hours=hours_ago), 40.0, context, uuid.uuid4(), "Ep", channel, "podcast",
+                       f"https://x/{channel}", novelty)
 
     closes = [(date(2026, 11, 10), 100.0, 500.0), (date(2026, 11, 11), 110.0, 505.0)]
     db = _DB(

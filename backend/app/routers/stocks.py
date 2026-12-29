@@ -36,6 +36,7 @@ from app.services.calls import get_stock_calls, get_stock_call_summary
 from app.services.insiders import get_stock_insider_summary, get_stock_insider_transactions
 from app.config import settings
 from app.services.research import load_rsi, load_day_change, load_mention_sparklines
+from app.services.speakers import speaker_payload
 from app.services.stages import load_coverage_history, load_stage_fields
 from app.services.stories import get_stock_stories
 from app.services.signals import get_stock_signals
@@ -265,6 +266,7 @@ async def get_stock_mentions(
             "source_url": src.url,
             "sentiment_score": mention.sentiment_score,
             "context": mention.context,
+            "speaker": speaker_payload(mention),
             "mentioned_at": mention.mentioned_at,
         }
         for mention, src in rows

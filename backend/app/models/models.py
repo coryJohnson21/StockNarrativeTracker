@@ -96,6 +96,14 @@ class StockMention(Base):
     # get downweighted in momentum scoring since a company talking about itself in its
     # own press release isn't an independent signal the way outside coverage is.
     is_self_mention = Column(Boolean, nullable=False, default=False, server_default="false")
+    # Who made the remark, when the source identifies them. NULL when it doesn't, and
+    # for mentions ingested before speakers were captured.
+    speaker_name = Column(Text)
+    speaker_role = Column(Text)
+    speaker_company = Column(Text)
+    # True when the speaker is an executive of the company being mentioned (see
+    # services/speakers.py). Decided at ingestion so scoring can weight it in SQL.
+    is_executive_remark = Column(Boolean, nullable=False, default=False, server_default="false")
     # Embedding of `context`, and how far it sits from everything said about the same
     # stock in the 30 days before it (1 = nothing like it, 0 = verbatim echo). Both
     # nullable: mentions without a context string, or from before this existed.

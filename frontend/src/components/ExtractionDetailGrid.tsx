@@ -1,3 +1,4 @@
+import { SpeakerLine } from "@/components/SpeakerLine";
 import type { SourceExtractions } from "@/lib/api";
 
 const CALL_COLORS: Record<string, string> = {
@@ -55,6 +56,7 @@ export function ExtractionDetailGrid({ calls, stocks, themes }: Props) {
                     <span className="font-medium">{s.ticker}</span>
                     <span className={`text-xs ${color}`}>{label}</span>
                   </div>
+                  <SpeakerLine speaker={s.speaker} />
                   {s.context && <p className="text-xs text-muted-foreground mt-0.5">{s.context}</p>}
                 </li>
               );

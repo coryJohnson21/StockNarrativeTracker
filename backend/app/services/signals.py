@@ -126,6 +126,7 @@ INSIDER_MIN_BUYERS = 2
 INSIDER_MIN_SELLERS = 3
 INSIDER_BEARISH_MEDIA = -20.0
 INSIDER_BULLISH_MEDIA = 50.0
+EXECUTIVE_REMARK_DAYS = 7
 
 
 def insider_vs_narrative_signal(
@@ -171,6 +172,47 @@ def insider_vs_narrative_signal(
             cluster_buyers=insiders.get("cluster_buyers"), net_value=round(net_value),
         )
     return None
+
+
+def executive_remark_signal(ticker: str, remarks: list) -> Optional[dict]:
+    """An executive spoke publicly about their own company this week. `remarks` are
+    mention rows, newest first; the newest is quoted and the rest are counted."""
+    if not remarks:
+        return None
+    r = remarks[0]
+    detail = f"{r.speaker_name} on {r.channel or r.type}, {r.mentioned_at.strftime('%b %-d')}"
+    detail += f": {r.context.strip()}" if (r.context or "").strip() else "."
+    if len(remarks) > 1:
+        detail += f" ({len(remarks)} first-hand executive remarks in the last {EXECUTIVE_REMARK_DAYS} days.)"
+    return _signal(
+        "executive_remark", "watch",
+        f"{r.speaker_role} of {r.speaker_company} spoke on {ticker}",
+        detail,
+        speaker=r.speaker_name, sentiment=round(r.sentiment_score or 0.0, 1), remark_count=len(remarks),
+    )
+
+
+async def _executive_remarks(db: AsyncSession, stock_id, since: datetime) -> list:
+    """First-hand executive remarks in outside media, newest first. The company's own
+    filings are left out: every one of them quotes the CEO."""
+    return (
+        await db.execute(
+            select(
+                StockMention.speaker_name, StockMention.speaker_role, StockMention.speaker_company,
+                StockMention.context, StockMention.sentiment_score, StockMention.mentioned_at,
+                Source.channel, Source.type,
+            )
+            .join(Source, StockMention.source_id == Source.id)
+            .where(
+                StockMention.stock_id == stock_id,
+                StockMention.is_executive_remark.is_(True),
+                StockMention.is_self_mention.is_(False),
+                StockMention.mentioned_at >= since,
+                scored_source_filter(),
+            )
+            .order_by(desc(StockMention.mentioned_at))
+        )
+    ).all()
 
 
 async def _sentiment_window(db: AsyncSession, stock_id, start: datetime, end: datetime) -> tuple[Optional[float], int]:
@@ -229,6 +271,7 @@ async def get_stock_signals(db: AsyncSession, stock: Stock, mention_breakdown: d
 
     attention_pct = await _attention_percentile(db, stock.id)
     insiders = await get_stock_insider_summary(db, stock.id, latest=0)
+    remarks = await _executive_remarks(db, stock.id, now - timedelta(days=EXECUTIVE_REMARK_DAYS))
 
     filing, media = mention_breakdown["filing"], mention_breakdown["media"]
     crowding = crowding_signal(
@@ -245,6 +288,7 @@ async def get_stock_signals(db: AsyncSession, stock: Stock, mention_breakdown: d
             narrative_vs_price_signal(recent_sent, recent_n, prior_sent, prior_n, price_return),
             crowding,
             insider_vs_narrative_signal(insiders, media["avg_sentiment"], media["mention_count"], crowding is not None),
+            executive_remark_signal(stock.ticker, remarks),
         )
         if s is not None
     ]

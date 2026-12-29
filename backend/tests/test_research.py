@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
+from app.services.momentum import EXECUTIVE_REMARK_WEIGHT
 from app.services.research import (
     MentionSeries, Observation, PriceSeries, average_ranks, bucketize, factor_ic, spearman, summarize_backtest,
 )
@@ -10,9 +11,9 @@ D0 = date(2026, 6, 1)
 
 
 def _m(days_ago: int, sentiment: float = 0.0, is_self: bool = False, source: str = None,
-       source_type: str = None):
+       source_type: str = None, is_executive: bool = False):
     ts = datetime.combine(D0 - timedelta(days=days_ago), datetime.min.time()) + timedelta(hours=12)
-    return (ts, sentiment, is_self, source or f"src-{days_ago}", source_type)
+    return (ts, sentiment, is_self, source or f"src-{days_ago}", source_type, is_executive)
 
 
 # --- MentionSeries ----------------------------------------------------------
@@ -56,6 +57,14 @@ def test_stats_as_of_discounts_reddit_mentions():
 def test_stats_as_of_compounds_reddit_and_self_mention_discounts():
     series = MentionSeries([_m(1, 50, is_self=True, source_type="reddit")])
     assert series.stats_as_of(D0).w_total == pytest.approx(0.3 * 0.4)
+
+
+def test_stats_as_of_weights_executive_remarks_like_live_scoring():
+    series = MentionSeries([_m(1, 80, is_executive=True), _m(2, 20)])
+    s = series.stats_as_of(D0)
+    assert s.w_total == pytest.approx(EXECUTIVE_REMARK_WEIGHT + 1)
+    assert s.avg_sentiment == 50.0  # what is shown stays unweighted
+    assert s.w_avg_sentiment > s.avg_sentiment
 
 
 def test_stats_as_of_distinct_sources_are_cumulative():
