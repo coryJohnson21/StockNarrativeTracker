@@ -38,6 +38,7 @@ def test_indicator_reading(unit, closes, value, change, direction):
 def test_indicator_ignores_the_next_futures_session():
     r = ds.indicator_reading("Oil", "dollars", _points(80.0, 82.0, 60.0), as_of="2026-12-18")
     assert r["value"] == "$82.00" and r["date"] == "2026-12-18"
+    assert r["trend"] == [80.0, 82.0]
 
 
 def test_indicator_needs_two_closes():
@@ -101,9 +102,9 @@ def test_pick_events_keeps_major_ones_and_shows_date_order():
 # --- stories --------------------------------------------------------------------
 
 
-def _story(ticker="NVDA", headline="Launches a chip", kind="event", price=None):
+def _story(ticker="NVDA", headline="Launches a chip", kind="event", price=None, outlets=1, takeaways=()):
     return {"ticker": ticker, "company_name": ticker, "headline": headline, "kind": kind, "price": price,
-            "takeaways": [], "channel_count": 1}
+            "takeaways": list(takeaways), "channel_count": outlets}
 
 
 @pytest.mark.parametrize(
@@ -116,16 +117,67 @@ def _story(ticker="NVDA", headline="Launches a chip", kind="event", price=None):
     ],
 )
 def test_old_price_moves_are_recognised(headline, day1, old):
-    assert ds.is_old_move(_story(headline=headline, price={"day1_pct": day1, "since_pct": day1})) is old
+    assert ds.is_old_move(headline, {"day1_pct": day1, "since_pct": day1}) is old
 
 
 def test_old_move_needs_a_price_to_compare():
-    assert not ds.is_old_move(_story(headline="Stock rallies 10%"))
+    assert not ds.is_old_move("Stock rallies 10%", None)
 
 
 def test_pick_stories_prefers_news_and_one_per_company():
-    feed = [_story("A", kind="commentary"), _story("B"), _story("B", "Second"), _story("C")]
+    feed = [_story("A", kind="commentary", outlets=2), _story("B"), _story("B", "Second"), _story("C")]
     assert [s["ticker"] for s in ds.pick_stories(feed)] == ["B", "C", "A"]
+
+
+def test_one_shows_remark_is_not_a_big_story():
+    feed = [_story("A", kind="commentary"), _story("B", kind=None), _story("C", kind=None, outlets=2)]
+    assert [s["ticker"] for s in ds.pick_stories(feed)] == ["C"]
+    assert ds.pick_stories(feed[:2]) == []
+
+
+def test_explanation_skips_takeaways_that_only_say_it_came_up():
+    empty = "Alphabet is indirectly referenced through the mention of AI advancements."
+    assert ds.pick_stories([_story(takeaways=[empty, "Orders doubled."])])[0]["takeaway"] == "Orders doubled."
+    assert ds.pick_stories([_story(takeaways=[empty])])[0]["takeaway"] is None
+
+
+def test_explanation_skips_a_price_move_the_stock_has_not_made():
+    claim = "Shares soared close to 12% despite questions about chip exports."
+    flat, real = {"day1_pct": 0.4, "since_pct": 0.3}, {"day1_pct": 11.8, "since_pct": 9.0}
+    assert ds.pick_stories([_story(takeaways=[claim], price=flat)])[0]["takeaway"] is None
+    assert ds.pick_stories([_story(takeaways=[claim], price=real)])[0]["takeaway"] == claim
+
+
+# --- headline -------------------------------------------------------------------
+
+
+def _indexes(sp, nasdaq):
+    return [{"label": "S&P 500", "direction": sp}, {"label": "Nasdaq", "direction": nasdaq}]
+
+
+@pytest.mark.parametrize(
+    "text, sp, nasdaq, expected",
+    [
+        ("Stocks slip ahead of Wednesday's Fed minutes.", -1, -1, "Stocks slip ahead of Wednesday's Fed minutes"),
+        ("Stocks climb as chipmakers rally", -1, -1, "Stocks close lower"),
+        ("Wall Street falls before jobs data", 1, 1, "Stocks close higher"),
+        ("Stocks rise before jobs data", 1, -1, "Stocks close little changed or mixed"),
+        ("Alphabet invests in Anthropic's IPO", -1, -1, "Alphabet invests in Anthropic's IPO"),
+        ("US strikes Cuba; stocks edge lower", -1, -1, "US strikes Cuba; stocks edge lower"),
+        ("US strikes Cuba as stocks climb", -1, -1, "Stocks close lower"),
+        ("Chip stocks climb on export news", -1, -1, "Chip stocks climb on export news"),
+        ("Markets dip before jobs data", 1, 1, "Stocks close higher"),
+        ("Stocks edge higher", -1, -1, "Stocks close lower"),
+        (None, 1, 1, "Stocks close higher"),
+        ("word " * 30, 1, 1, "Stocks close higher"),
+    ],
+)
+def test_headline_never_contradicts_the_indexes(text, sp, nasdaq, expected):
+    assert ds.checked_headline(text, _indexes(sp, nasdaq)) == expected
+
+
+def test_no_headline_without_market_data():
+    assert ds.checked_headline(None, []) is None
 
 
 # --- prose ----------------------------------------------------------------------
@@ -136,6 +188,13 @@ def test_grounded_drops_invented_numbers():
     assert ds.grounded(" The S&P 500 rose  0.7% to 7,349. ", material) == "The S&P 500 rose 0.7% to 7,349."
     assert ds.grounded("The S&P 500 rose 0.9%.", material) is None
     assert ds.grounded(None, material) is None
+
+
+def test_grounded_drops_the_wrong_weekday():
+    reading = {"label": "S&P 500", "value": "7,419", "change": "−0.2%", "date": "2026-12-28"}
+    material = ds.build_material([reading], [], [], [])
+    assert ds.grounded("Stocks slipped on Monday.", material)
+    assert ds.grounded("Stocks slipped on Tuesday.", material) is None
 
 
 def test_material_says_when_the_calendar_is_missing():

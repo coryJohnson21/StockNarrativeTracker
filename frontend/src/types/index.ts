@@ -176,6 +176,8 @@ export interface MarketIndicator {
   /** Whether up is good news. False for yields, volatility and oil. */
   directional: boolean;
   date: string;
+  /** About a month of closes, oldest first. */
+  trend: number[];
 }
 
 export interface SummaryStory {
@@ -202,6 +204,7 @@ export interface DailySummary {
   date: string;
   generated_at: string;
   markets_as_of: string | null;
+  headline: string | null;
   overview: string | null;
   macro: string | null;
   indicators: MarketIndicator[];
