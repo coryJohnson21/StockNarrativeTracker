@@ -370,8 +370,8 @@ def test_migration_matches_the_model_and_is_rerunnable():
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
 
-    path = Path(__file__).parents[1] / "alembic" / "versions" / "019_add_company_executives.py"
-    spec = importlib.util.spec_from_file_location("migration_019", path)
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "020_add_company_executives.py"
+    spec = importlib.util.spec_from_file_location("migration_020", path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
 

@@ -9,7 +9,7 @@ from typing import Optional, Sequence
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.models import StockMention
+from app.models.models import Source, StockMention
 from app.services.embeddings import generate_embeddings
 from app.services.momentum import scored_source_filter
 

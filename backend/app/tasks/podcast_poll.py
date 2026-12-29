@@ -101,7 +101,29 @@ async def poll_feed(feed_id, since: datetime | None = None, max_new: int | None 
     return created_ids
 
 
+async def retry_live_sources() -> None:
+    """Try again on YouTube live events that hadn't finished when last checked.
+    poll_feed skips URLs it already has a row for, so it never revisits these."""
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(
+            select(Source.id).where(
+                Source.type == "youtube",
+                Source.status == "pending",
+                Source.source_metadata["awaiting_live"].astext == "true",
+            )
+        )
+        source_ids = [str(row[0]) for row in result.all()]
+
+    for source_id in source_ids:
+        await _process_bounded(source_id, is_youtube_channel=True)
+
+
 async def poll_all_feeds(since: datetime | None = None, max_new: int | None = None) -> dict:
+    try:
+        await retry_live_sources()
+    except Exception:
+        logger.exception("Retrying deferred live events failed")
+
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(PodcastFeed.id))
         feed_ids = [row[0] for row in result.all()]

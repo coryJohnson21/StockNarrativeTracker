@@ -1,3 +1,4 @@
+import re
 import time
 from datetime import datetime
 from typing import Optional, TypedDict
@@ -13,6 +14,23 @@ MODULES = "summaryDetail,defaultKeyStatistics,assetProfile,price"
 # quoteSummary endpoint also requires a session cookie + CSRF "crumb" obtained
 # via an unauthenticated handshake (no API key needed, just these two requests).
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; Murmur/1.0)"}
+
+# Coins people name by bare symbol. Yahoo lists coins as BTC-USD, and gives the bare
+# symbol to an unrelated or merely related security: "BTC" is a Grayscale trust worth
+# about $20. Only coins whose bare symbol is never meant as a stock belong here -- LTC,
+# for one, is also a real REIT.
+_CRYPTO = frozenset({"BTC", "ETH", "SOL", "XRP", "DOGE", "AVAX", "ZEC", "USDC"})
+
+
+def yahoo_symbol(ticker: str) -> str:
+    """The symbol to ask Yahoo for. Every Yahoo lookup must go through this."""
+    ticker = ticker.upper()
+    if ticker in _CRYPTO:
+        return f"{ticker}-USD"
+    # Yahoo uses a dash for share classes (BRK-B), not the dot S&P's own constituent
+    # lists use (BRK.B). Exchange suffixes such as 7203.T keep their dot.
+    return re.sub(r"\.([AB])$", r"-\1", ticker)
+
 
 _crumb_cache: dict = {"crumb": None, "cookies": None, "fetched_at": 0.0}
 _CRUMB_TTL = 3600  # crumbs/cookies are long-lived but refresh hourly defensively
@@ -58,7 +76,7 @@ async def fetch_price_history(ticker: str, range_: str = "6mo", interval: str = 
     """Fetch historical daily closes from Yahoo's chart endpoint (no crumb/auth needed)."""
     async with httpx.AsyncClient() as client:
         response = await client.get(
-            CHART_URL.format(ticker=ticker),
+            CHART_URL.format(ticker=yahoo_symbol(ticker)),
             params={"range": range_, "interval": interval},
             headers=_HEADERS,
             timeout=15.0,
@@ -87,11 +105,7 @@ async def fetch_price_history(ticker: str, range_: str = "6mo", interval: str = 
 
 async def _fetch_quote_summary(ticker: str, modules: str) -> Optional[dict]:
     """The requested quoteSummary modules for a ticker, or None if unavailable."""
-    # Yahoo Finance uses a dash for share classes (BRK-B), not the dot S&P's own
-    # constituent lists use (BRK.B) -- querying with the dot silently returns an
-    # all-null result rather than an error, so multi-class tickers would otherwise
-    # look "delisted" forever.
-    ticker = ticker.replace(".", "-")
+    ticker = yahoo_symbol(ticker)
 
     async with httpx.AsyncClient() as client:
         crumb, cookies = await _get_crumb(client)
