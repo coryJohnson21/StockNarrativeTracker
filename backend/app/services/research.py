@@ -349,6 +349,26 @@ async def upsert_prices(db: AsyncSession, stock_id, points: list[dict]) -> int:
     return len(values)
 
 
+def last_closed_session(now: datetime) -> date:
+    """The latest weekday whose US close has passed (`now` in UTC). Ignores holidays, so
+    the day after one can look a session behind."""
+    day = now.date() if now.hour >= 22 else now.date() - timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+async def prices_are_stale(db: AsyncSession, now: Optional[datetime] = None) -> bool:
+    newest = (
+        await db.execute(
+            select(func.max(StockPrice.date))
+            .join(Stock, Stock.id == StockPrice.stock_id)
+            .where(Stock.ticker == BENCHMARK_TICKER)
+        )
+    ).scalar_one_or_none()
+    return newest is None or newest < last_closed_session(now or datetime.utcnow())
+
+
 async def refresh_price_history(db: AsyncSession, full: bool = False) -> dict:
     """Pull daily closes from Yahoo for the benchmark and every public stock with a
     momentum record. A stock with no prices yet gets a year of history; the rest get
@@ -365,7 +385,9 @@ async def refresh_price_history(db: AsyncSession, full: bool = False) -> dict:
             .where(or_(Stock.symbol_status == "ok", Stock.symbol_status.is_(None)))
         )
     ).scalars().all()
-    targets = {s.id: s for s in stocks}
+    # The benchmark goes last: prices_are_stale reads its date, so an interrupted run
+    # still counts as stale and is picked up again.
+    targets = {s.id: s for s in stocks if s.id != benchmark.id}
     targets[benchmark.id] = benchmark
 
     have = set(
@@ -386,6 +408,7 @@ async def refresh_price_history(db: AsyncSession, full: bool = False) -> dict:
             failed.append(stock.ticker)
         else:
             rows += await upsert_prices(db, stock.id, points)
+            await db.commit()       # per stock, so a failure keeps earlier work and locks stay short
             fetched += 1
         await asyncio.sleep(0.25)
 

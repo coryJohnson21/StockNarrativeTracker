@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import datetime, timedelta
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -103,12 +104,23 @@ async def _periodic_market_data_refresh():
 
 
 async def _periodic_research_refresh():
-    from app.services.research import refresh_research
+    """Daily, and soon after startup when prices have fallen behind. Waiting a full day
+    first meant a server restarted every day never refreshed at all."""
+    from app.services.research import prices_are_stale, refresh_research
+    last_run: datetime | None = None
+    wait = 60
     while True:
-        await asyncio.sleep(24 * 3600)
+        await asyncio.sleep(wait)
+        wait = 3600
         try:
             async with AsyncSessionLocal() as db:
+                if last_run is not None:
+                    if datetime.utcnow() - last_run < timedelta(hours=24):
+                        continue
+                elif not await prices_are_stale(db):
+                    continue
                 result = await refresh_research(db)
+            last_run = datetime.utcnow()        # only on success; a failure retries in an hour
             logger.info(f"Research data refreshed: {result}")
         except Exception:
             logger.exception("Periodic research refresh failed")

@@ -43,6 +43,12 @@ _TICKER_ALIASES: dict[str, str] = {
     "BITCOIN": "BTC",
     "ETH-USD": "ETH",
     "ETHEREUM": "ETH",
+    # Old or guessed symbols that now belong to an obscure unrelated security. Symbols
+    # shared with a company people do discuss (BYD, AIR) are left to the name check.
+    "PARA": "PSKY",
+    "PALO": "PANW",
+    "CATL": "CYATY",
+    "ANTH": "ANT",
 }
 
 _INDEX_RE = re.compile(
