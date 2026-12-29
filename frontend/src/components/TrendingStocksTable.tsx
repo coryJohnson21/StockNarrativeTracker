@@ -125,9 +125,9 @@ export function TrendingStocksTable({ limit = 20, compact = false, category, cha
               #
             </th>
             <SortableHeader label="Ticker" sortKey="ticker" currentKey={sortKey} currentDir={sortDir} onSort={handleSort} className={compact ? "w-[132px]" : "w-[230px]"} />
-            <SortableHeader label="Signal" sortKey="score" currentKey={sortKey} currentDir={sortDir} onSort={handleSort} className="w-[112px]" title="Narrative signal, sorted by momentum score" />
+            <SortableHeader label="Stage" sortKey="score" currentKey={sortKey} currentDir={sortDir} onSort={handleSort} className="w-[112px]" title="Narrative stage, sorted by momentum score" />
             {!compact && (
-              <th scope="col" className="h-8 px-2.5 text-left font-medium w-[88px]" title="Change in signal since the last scoring run">
+              <th scope="col" className="h-8 px-2.5 text-left font-medium w-[88px]" title="Stage a week ago, if different">
                 Δ
               </th>
             )}
@@ -165,7 +165,7 @@ export function TrendingStocksTable({ limit = 20, compact = false, category, cha
               </td>
               <td className={cell}>
                 <span className="flex items-center gap-1.5">
-                  <SignalChip label={stock.label} />
+                  <SignalChip stage={stock.stage} tone={stock.tone} />
                   {/* Only surfaces when it applies. "Echo" on every row was noise. */}
                   {stock.novelty_7d != null &&
                     stock.mention_count_7d > 0 &&
@@ -181,7 +181,7 @@ export function TrendingStocksTable({ limit = 20, compact = false, category, cha
               </td>
               {!compact && (
                 <td className={cell}>
-                  <SignalDelta current={stock.label} previous={stock.previous_label} />
+                  <SignalDelta current={stock.stage} previous={stock.previous_stage} />
                 </td>
               )}
               <td className={`${cell} text-right`}>

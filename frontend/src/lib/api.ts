@@ -1,4 +1,4 @@
-import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay, FilingFeed, PeriodicForm, StockStories, AlertList, AlertKind, AlertScope, UnreadCounts } from "@/types";
+import type { SignalTransition, Source, StockTrending, StockSearchResult, ThemeTrending, DashboardStats, Mention, StockFiling, SP500Company, StockProfile, ThemeProfile, ThemeIndex, WatchlistItem, WatchlistRange, PodcastFeed, PodcastFeedDetail, PodcastSearchResult, YoutubeChannelResolution, RedditFeed, RedditFeedDetail, RedditOverview, ResearchStatus, BacktestResult, SourceReliability, ChannelTrackRecord, RecentInsiderTrades, InsiderOverview, XFeed, XFeedDetail, XFeedKind, XOverview, XStatus, XDigest, XDigestDay, FilingFeed, PeriodicForm, StockStories, StoryFeedResponse, DailySummary, AlertList, AlertKind, AlertScope, UnreadCounts } from "@/types";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -17,6 +17,12 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     return undefined as T;
   }
   return res.json();
+}
+
+// --- Early access ---
+
+export async function requestEarlyAccess(email: string): Promise<void> {
+  await apiFetch("/api/early-access", { method: "POST", body: JSON.stringify({ email }) });
 }
 
 // --- Ingest ---
@@ -140,6 +146,15 @@ export async function getStockProfile(ticker: string): Promise<StockProfile> {
 
 export async function getStockStories(ticker: string, days = 30, limit = 20): Promise<StockStories> {
   return apiFetch(`/api/stocks/${ticker}/stories?days=${days}&limit=${limit}`);
+}
+
+/** Top stories across every stock, most important first. */
+export async function getDailySummary(): Promise<DailySummary> {
+  return apiFetch("/api/summary/daily");
+}
+
+export async function getStoryFeed(days = 3, limit = 20): Promise<StoryFeedResponse> {
+  return apiFetch(`/api/stories/feed?days=${days}&limit=${limit}`);
 }
 
 export type PriceRange = "1mo" | "3mo" | "6mo" | "1y" | "5y";

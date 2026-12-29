@@ -5,6 +5,7 @@ from app.database import get_db, AsyncSessionLocal
 from app.services.narratives import backfill_mention_embeddings
 from app.services.reliability import compute_source_reliability, get_source_reliability
 from app.services.research import get_research_status, refresh_research, run_backtest
+from app.services.stages import run_stage_backtest
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -73,3 +74,14 @@ async def backtest(
     forward and SPY-excess returns, plus rank correlation (IC) for the score and each
     component, with a t-stat over per-date ICs so one lucky week can't carry it."""
     return await run_backtest(db, horizon=horizon, buckets=buckets, min_mentions_7d=min_mentions_7d)
+
+
+@router.get("/stage-backtest")
+async def stage_backtest(
+    horizon: int = Query(20, ge=1, le=250, description="Forward window in trading days"),
+    db: AsyncSession = Depends(get_db),
+):
+    """How stocks did against SPY after each narrative stage and tone. `edge_pct` and
+    `t_stat` compare a group with every covered stock on the same days, over
+    non-overlapping windows."""
+    return await run_stage_backtest(db, horizon=horizon)

@@ -95,9 +95,9 @@ export function TrendingThemesTable({ limit = 20, compact = false, category, cha
           <tr className={`${stickyHeader ? "dock-thead" : "[&>*]:border-b [&>*]:border-border"} bg-background text-muted-foreground text-[11px] uppercase tracking-wider`}>
             <th scope="col" className="h-8 px-2.5 text-left font-medium w-9">#</th>
             <SortableHeader label="Theme" sortKey="name" currentKey={sortKey} currentDir={sortDir} onSort={handleSort} />
-            <SortableHeader label="Signal" sortKey="score" currentKey={sortKey} currentDir={sortDir} onSort={handleSort} className="w-[112px]" title="Narrative signal, sorted by momentum score" />
+            <SortableHeader label="Stage" sortKey="score" currentKey={sortKey} currentDir={sortDir} onSort={handleSort} className="w-[112px]" title="Narrative stage, sorted by momentum score" />
             {!compact && (
-              <th scope="col" className="h-8 px-2.5 text-left font-medium w-[88px]" title="Change in signal since the last scoring run">Δ</th>
+              <th scope="col" className="h-8 px-2.5 text-left font-medium w-[88px]" title="Stage a week ago, if different">Δ</th>
             )}
             <SortableHeader label="Sent" sortKey="avg_sentiment" currentKey={sortKey} currentDir={sortDir} onSort={handleSort} align="right" className="w-[96px]" title="Average sentiment (-100..+100) and mention count" />
             {onUntrack && <th scope="col" className="w-8" />}
@@ -115,11 +115,11 @@ export function TrendingThemesTable({ limit = 20, compact = false, category, cha
                 <span className="font-medium text-foreground truncate block">{theme.name}</span>
               </td>
               <td className="px-2.5 py-0 h-8">
-                <SignalChip label={theme.label} />
+                <SignalChip stage={theme.stage} tone={theme.tone} />
               </td>
               {!compact && (
                 <td className="px-2.5 py-0 h-8">
-                  <SignalDelta current={theme.label} previous={theme.previous_label} />
+                  <SignalDelta current={theme.stage} previous={theme.previous_stage} />
                 </td>
               )}
               <td className="px-2.5 py-0 h-8 text-right">

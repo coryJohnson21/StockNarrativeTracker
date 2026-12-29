@@ -433,6 +433,15 @@ class WatchlistItem(Base):
     added_at = Column(DateTime, default=datetime.utcnow)
 
 
+class EarlyAccessSignup(Base):
+    """An email left on the public landing page's early access form."""
+    __tablename__ = "early_access_signups"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email = Column(String(254), unique=True, nullable=False)  # trimmed and lowercased
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class PodcastFeed(Base):
     """An RSS feed (e.g. a CNBC or Bloomberg podcast) polled periodically for new
     episodes — each new episode becomes a Source that runs through the normal

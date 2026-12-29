@@ -1,7 +1,7 @@
 "use client";
 
 import type { StockTrending } from "@/types";
-import { stageColor, stageLabel, stageDirection, isStage } from "@/lib/stages";
+import { StageCell } from "@/components/StageCell";
 import { formatPrice, formatLargeNumber } from "@/lib/utils";
 
 /** The grid both the rows and the sticky header row use. Declared once and
@@ -49,7 +49,6 @@ export function StockRow({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const dir = stageDirection(stock.previous_label, stock.label);
   const themes = stock.themes ?? [];
   const rsi = stock.rsi_14;
   const overbought = rsi != null && rsi >= 70;
@@ -74,31 +73,11 @@ export function StockRow({
           <div className="truncate text-[12px] text-[#7c7c82]">{stock.company_name}</div>
         </div>
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 rounded-full shrink-0"
-              style={{ background: stageColor(stock.label) }}
-            />
-            <span className="text-[13px] font-medium" style={{ color: stageColor(stock.label) }}>
-              {isStage(stock.label) ? stageLabel(stock.label) : "—"}
-            </span>
-            {stock.is_new && (
-              <span className="font-mono text-[10px] font-semibold text-[#e8b04a]">NEW</span>
-            )}
-          </div>
-          {/* Only rendered on an actual change -- no "·" placeholder, so the eye
-              can scan this sub-column for the rows that moved. */}
-          {dir && (
-            <div
-              className="ml-[13px] mt-0.5 text-[11.5px]"
-              style={{ color: dir === "up" ? "var(--up-c)" : "var(--down-c)" }}
-            >
-              {dir === "up" ? "↑" : "↓"} from {stageLabel(stock.previous_label as never)}
-            </div>
+        <StageCell stage={stock.stage} previous={stock.previous_stage} tone={stock.tone}>
+          {stock.is_new && (
+            <span className="font-mono text-[10px] font-semibold text-[#e8b04a]">NEW</span>
           )}
-        </div>
+        </StageCell>
 
         <div className="min-w-0">
           {themes.length > 0 && (

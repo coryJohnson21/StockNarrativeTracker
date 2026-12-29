@@ -1,6 +1,14 @@
 # Murmur
 
-Financial media intelligence platform — ingests CNBC clips, earnings calls, and finance videos, then identifies trending stocks, sectors, and investment themes with narrative momentum scoring.
+**We don't just summarise the chatter. We measure whether it moves the stock.**
+
+Murmur reads earnings calls, SEC filings, podcasts, finance videos and X, and scores which stocks and themes are gaining narrative momentum. Then it checks itself against prices:
+
+- **The score** is backtested point-in-time against forward returns net of SPY.
+- **The sources** each carry a track record on their explicit buy/sell calls, which sets how much their mentions count.
+- **The stories** show how the stock moved after they broke, on its own and against SPY.
+
+See the live results at `/about`, or the full detail at `/research`.
 
 ## Architecture
 

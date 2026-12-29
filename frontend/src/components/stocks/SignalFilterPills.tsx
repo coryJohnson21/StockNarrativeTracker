@@ -1,13 +1,13 @@
 "use client";
 
 import type { Stage } from "@/types";
-import { STAGES, STAGE_COLOR, stageLabel } from "@/lib/stages";
+import { STAGES, STAGE_COLOR, STAGE_HELP, stageLabel } from "@/lib/stages";
 
 /** One pill per stage with its count. Clicking filters to that stage; clicking
  *  the active pill clears the filter.
  *
  *  Counts are passed in from the unfiltered dataset, never recomputed from the
- *  filtered rows -- otherwise selecting "Positive" would drop every other count
+ *  filtered rows -- otherwise selecting "Building" would drop every other count
  *  to zero and the pills would stop being a summary of the whole list. */
 export function SignalFilterPills({
   counts,
@@ -27,6 +27,7 @@ export function SignalFilterPills({
           <button
             key={stage}
             type="button"
+            title={STAGE_HELP[stage]}
             aria-pressed={isActive}
             onClick={() => onChange(isActive ? null : stage)}
             className={`inline-flex items-center gap-1.5 rounded-full border px-[11px] py-[5px] text-[13px] transition-colors ${
