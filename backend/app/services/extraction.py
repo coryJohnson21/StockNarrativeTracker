@@ -38,6 +38,11 @@ _TICKER_ALIASES: dict[str, str] = {
     "TSMC": "TSM",
     "REDDIT": "RDDT",
     "NEBIUS": "NBIS",
+    # One row per coin; market_data.yahoo_symbol turns these into Yahoo's form.
+    "BTC-USD": "BTC",
+    "BITCOIN": "BTC",
+    "ETH-USD": "ETH",
+    "ETHEREUM": "ETH",
 }
 
 _INDEX_RE = re.compile(

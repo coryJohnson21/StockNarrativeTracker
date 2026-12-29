@@ -26,6 +26,8 @@ from typing import Literal, Optional
 
 import httpx
 
+from app.services.market_data import yahoo_symbol
+
 logger = logging.getLogger(__name__)
 
 CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
@@ -48,7 +50,7 @@ async def resolve_symbol(ticker: str, client: Optional[httpx.AsyncClient] = None
     client = client or httpx.AsyncClient()
     try:
         r = await client.get(
-            CHART_URL.format(ticker=ticker),
+            CHART_URL.format(ticker=yahoo_symbol(ticker)),
             headers=_HEADERS,
             params={"range": "5d", "interval": "1d"},
             timeout=12.0,
