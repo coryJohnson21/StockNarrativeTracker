@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Star, Loader2, AlertCircle, Undo2 } from "lucide-react";
 import type { WatchlistItem, WatchlistRange } from "@/types";
@@ -315,6 +316,11 @@ export default function WatchlistPage() {
           <Star className="mx-auto mb-3 h-8 w-8 opacity-25" />
           <p className="text-sm">
             Nothing on your watchlist yet. Add a ticker above to start tracking it.
+          </p>
+          <p className="mt-1 text-sm">
+            <Link href="/onboarding" className="text-primary underline-offset-4 hover:underline">
+              Or pick sectors in Quick Setup
+            </Link>
           </p>
         </div>
       ) : (

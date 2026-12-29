@@ -22,6 +22,7 @@ const nav = [
 /** Setup, not analysis. These were top-level items competing with the pages you
  *  look at daily; behind one menu they stay reachable without paying for width. */
 const manage = [
+  { href: "/onboarding", label: "Quick Setup" },
   { href: "/ingest", label: "Add Content" },
   { href: "/subscriptions", label: "Subscriptions" },
   { href: "/x", label: "X Feeds" },
