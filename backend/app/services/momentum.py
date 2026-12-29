@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy import select, func, and_, or_, distinct, case, desc, null
 from app.models.models import (
     Stock, Theme, StockMention, ThemeMention,
@@ -68,6 +69,50 @@ def scored_source_filter():
         listed_source_filter(),
         func.lower(func.trim(func.coalesce(Source.channel, ""))).notin_(EXCLUDED_CHANNELS),
     )
+
+
+# Types whose Source.channel is one show or outlet speaking with one voice. A subreddit
+# or a run of filings isn't: there, several mentions in a day are separate voices.
+SHOW_SOURCE_TYPES = YOUTUBE_SOURCE_TYPES + PODCAST_SOURCE_TYPES + NEWS_SOURCE_TYPES
+
+
+def _show_day(mentioned_at):
+    """The US calendar day of a UTC timestamp, so an evening episode stays on its own day."""
+    return func.date(func.timezone("America/New_York", func.timezone("UTC", mentioned_at)))
+
+
+def repeat_mention_ids(mention_model):
+    """Ids of mentions that repeat what the same show already said about the same stock
+    (or theme) that day. The day's first mention isn't one of them, so a later episode
+    never changes what has already been counted."""
+    mention, source = aliased(mention_model), aliased(Source)
+    parent = mention.stock_id if hasattr(mention_model, "stock_id") else mention.theme_id
+    show = func.lower(func.trim(source.channel))
+    ranked = (
+        select(
+            mention.id.label("id"),
+            func.row_number()
+            .over(
+                partition_by=(parent, show, _show_day(mention.mentioned_at)),
+                order_by=(mention.mentioned_at, mention.id),
+            )
+            .label("nth"),
+        )
+        .join(source, mention.source_id == source.id)
+        .where(func.lower(source.type).in_(SHOW_SOURCE_TYPES), show != "", mention.mentioned_at.isnot(None))
+        .subquery()
+    )
+    return select(ranked.c.id).where(ranked.c.nth > 1)
+
+
+def counted_mention_filter(mention_model):
+    """SQL filter for every number built from mentions: scored sources only, and each
+    show at most once per stock (or theme) per day. Bloomberg Stock Movers posts about
+    eight episodes a day, and five of them on one stock are one show repeating itself.
+
+    Lists of mentions and stories don't use this: they show every episode. Like
+    scored_source_filter, needs a join to Source."""
+    return and_(scored_source_filter(), mention_model.id.notin_(repeat_mention_ids(mention_model)))
 
 
 WATCHLIST_BASKETS = {
@@ -421,7 +466,7 @@ async def _refresh_momentum(
         await db.execute(
             select(mention_fk_col.label("parent_id"), *_stats_columns(mention_model, now))
             .join(Source, mention_model.source_id == Source.id)
-            .where(scored_source_filter())
+            .where(counted_mention_filter(mention_model))
             .group_by(mention_fk_col)
         )
     ).all()
@@ -496,7 +541,7 @@ async def _trending_by_type_filter(
         select(parent_model, *_stats_columns(mention_model, now))
         .join(mention_model, mention_fk_col == parent_id_col)
         .join(Source, mention_model.source_id == Source.id)
-        .where(type_filter, scored_source_filter())
+        .where(type_filter, counted_mention_filter(mention_model))
         .group_by(parent_id_col)
     )
     if extra_filter is not None:
@@ -595,7 +640,7 @@ async def get_stock_mention_breakdown(db: AsyncSession, stock_id) -> dict:
                 func.count(distinct(StockMention.source_id)).label("unique_sources"),
             )
             .join(Source, StockMention.source_id == Source.id)
-            .where(StockMention.stock_id == stock_id, type_filter, scored_source_filter())
+            .where(StockMention.stock_id == stock_id, type_filter, counted_mention_filter(StockMention))
         )
         row = (await db.execute(q)).one()
         breakdown[category] = {
@@ -623,7 +668,7 @@ async def get_stock_self_vs_external_breakdown(db: AsyncSession, stock_id) -> di
             .where(
                 StockMention.stock_id == stock_id,
                 StockMention.is_self_mention.is_(is_self),
-                scored_source_filter(),
+                counted_mention_filter(StockMention),
             )
         )
         row = (await db.execute(q)).one()
@@ -704,7 +749,7 @@ async def get_watchlist_baskets(
             .where(
                 StockMention.stock_id.in_(stock_ids),
                 Source.type.in_(basket_types),
-                scored_source_filter(),
+                counted_mention_filter(StockMention),
             )
             .group_by(StockMention.stock_id, Source.type)
         )
@@ -784,7 +829,7 @@ async def get_stock_mention_history(db: AsyncSession, stock_id, range_: str = "6
             func.avg(StockMention.sentiment_score).label("avg_sentiment"),
         )
         .join(Source, StockMention.source_id == Source.id)
-        .where(StockMention.stock_id == stock_id, StockMention.mentioned_at >= cutoff, scored_source_filter())
+        .where(StockMention.stock_id == stock_id, StockMention.mentioned_at >= cutoff, counted_mention_filter(StockMention))
         .group_by(bucket)
         .order_by(bucket)
     )
@@ -816,7 +861,7 @@ async def get_theme_mention_breakdown(db: AsyncSession, theme_id) -> dict:
                 func.count(distinct(ThemeMention.source_id)).label("unique_sources"),
             )
             .join(Source, ThemeMention.source_id == Source.id)
-            .where(ThemeMention.theme_id == theme_id, type_filter, scored_source_filter())
+            .where(ThemeMention.theme_id == theme_id, type_filter, counted_mention_filter(ThemeMention))
         )
         row = (await db.execute(q)).one()
         breakdown[category] = {

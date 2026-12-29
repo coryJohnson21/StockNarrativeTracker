@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import Source, Stock, StockMention, StockMomentum
 from app.services.insiders import get_stock_insider_summary
-from app.services.momentum import FILING_SOURCE_TYPES, scored_source_filter
+from app.services.momentum import FILING_SOURCE_TYPES, counted_mention_filter
 from app.services.research import load_price_series
 
 MIN_MENTIONS = 2
@@ -181,7 +181,7 @@ async def _sentiment_window(db: AsyncSession, stock_id, start: datetime, end: da
             .where(
                 StockMention.stock_id == stock_id,
                 and_(StockMention.mentioned_at >= start, StockMention.mentioned_at < end),
-                scored_source_filter(),
+                counted_mention_filter(StockMention),
             )
         )
     ).one()
